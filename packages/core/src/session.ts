@@ -152,6 +152,12 @@ export interface Interface {
     delivery?: SessionInput.Delivery
     resume?: boolean
   }) => Effect.Effect<SessionInput.Admitted, NotFoundError | PromptConflictError>
+  /** Records internal orchestration context without creating a durable user prompt. */
+  readonly synthetic: (input: {
+    id?: SessionMessage.ID
+    sessionID: SessionSchema.ID
+    text: string
+  }) => Effect.Effect<void, NotFoundError>
   readonly shell: (input: {
     id?: EventV2.ID
     sessionID: SessionSchema.ID
@@ -365,7 +371,9 @@ const layer = Layer.effect(
             yield* result.get(input.sessionID)
             const prompt = resolvePrompt(input.prompt)
             const messageID = input.id ?? SessionMessage.ID.create()
-            const delivery = input.delivery ?? "steer"
+            // A discussion owns the parent lock while its participants run. Queue unrelated prompts so they are
+            // promoted only after the discussion's final answer instead of being consumed by an intermediate turn.
+            const delivery = (yield* execution.exclusiveActive(input.sessionID)) ? "queue" : (input.delivery ?? "steer")
             const expected = { sessionID: input.sessionID, messageID, prompt, delivery }
             const admitted = yield* SessionInput.admit(db, events, {
               id: messageID,
@@ -386,6 +394,17 @@ const layer = Layer.effect(
           }),
         ),
       ),
+      synthetic: Effect.fn("V2Session.synthetic")(function* (input) {
+        yield* result.get(input.sessionID)
+        // Synthetic context is rendered as an LLM user message but remains hidden from the ordinary user timeline.
+        // This keeps Discuss's final instructions durable without pretending that the user sent them.
+        yield* events.publish(SessionEvent.Synthetic, {
+          sessionID: input.sessionID,
+          messageID: input.id ?? SessionMessage.ID.create(),
+          timestamp: yield* DateTime.now,
+          text: input.text,
+        })
+      }),
       shell: Effect.fn("V2Session.shell")(function* () {
         return yield* new OperationUnavailableError({ operation: "shell" })
       }),

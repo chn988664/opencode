@@ -94,6 +94,20 @@ describe("ToolRegistry", () => {
     }),
   )
 
+  it.effect("supports an immutable read-only action cap for Discuss turns", () =>
+    Effect.gen(function* () {
+      const service = yield* ToolRegistry.Service
+      yield* service.register({ read: make("read"), edit: make("edit") })
+
+      const materialized = yield* service.materialize(
+        [{ action: "*", resource: "*", effect: "allow" }],
+        new Set(["read"]),
+      )
+
+      expect(materialized.definitions.map((definition) => definition.name)).toEqual(["read"])
+    }),
+  )
+
   it.effect("keeps permission decoration isolated between registrations", () =>
     Effect.gen(function* () {
       const service = yield* ToolRegistry.Service

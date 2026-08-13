@@ -248,6 +248,8 @@ const execution = Layer.effect(
       resume: coordinator.run,
       wake: coordinator.wake,
       interrupt: coordinator.interrupt,
+      exclusive: (_sessionID, effect) => effect,
+      exclusiveActive: () => Effect.succeed(false),
     })
   }),
 ).pipe(Layer.provide(runnerLayer))

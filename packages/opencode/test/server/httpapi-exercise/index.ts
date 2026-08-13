@@ -661,6 +661,7 @@ const scenarios: Scenario[] = [
   http.protected.get("/api/health", "v2.health.get").json(200, (body) => {
     object(body)
     check(body.healthy === true, "v2 server should report healthy")
+    check(body.protocol === "v2", "v2 server should identify its protocol")
   }),
   http.protected.get("/api/location", "v2.location.get").json(200, object),
   http.protected.get("/api/agent", "v2.agent.list").json(200, locationData(array)),
@@ -999,6 +1000,22 @@ const scenarios: Scenario[] = [
       body: { model: { providerID: "opencode", id: "big-pickle" } },
     }))
     .status(204, undefined, "none"),
+  http.protected
+    .post("/api/session/{sessionID}/discuss", "v2.session.discuss")
+    .seeded((ctx) => ctx.session({ title: "Discuss validation" }))
+    .at((ctx) => ({
+      path: route("/api/session/{sessionID}/discuss", { sessionID: ctx.state.id }),
+      headers: { ...ctx.headers(), "content-type": "application/json" },
+      // Exercise the generated route without invoking a real provider; model preflight must reject an unavailable
+      // participant before the long-running discussion workflow starts.
+      body: {
+        prompt: { text: "unavailable discussion model" },
+        rounds: 1,
+        model: { providerID: "missing-provider", id: "missing-model" },
+        finalModel: { providerID: "opencode", id: "big-pickle" },
+      },
+    }))
+    .status(400, undefined, "status"),
   http.protected
     .get("/api/session/{sessionID}/context", "v2.session.context")
     .at((ctx) => ({

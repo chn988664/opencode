@@ -169,6 +169,21 @@ describe("createCompatibleApi", () => {
     })
   })
 
+  test("keeps Discuss unavailable on V1 instead of routing it through legacy prompts", async () => {
+    const { api, requests } = setup("v1")
+
+    await expect(
+      api.session.discuss({
+        sessionID: "ses_1",
+        prompt: { text: "compare the implementations" },
+        rounds: 1,
+        model: { providerID: "peer-provider", id: "peer-model" },
+        finalModel: { providerID: "final-provider", id: "final-model" },
+      }),
+    ).rejects.toThrow("Discuss mode requires a v2 server")
+    expect(requests).toHaveLength(0)
+  })
+
   /*
   test("keeps V2 session actions on the current API", async () => {
     const { api, requests } = setup("v2")

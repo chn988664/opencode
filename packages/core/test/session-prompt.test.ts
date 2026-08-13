@@ -24,6 +24,7 @@ const executionCalls: SessionV2.ID[] = []
 const interruptCalls: SessionV2.ID[] = []
 const wakeCalls: SessionV2.ID[] = []
 const activeSessions = new Set<SessionV2.ID>()
+const exclusiveSessions = new Set<SessionV2.ID>()
 const execution = Layer.succeed(
   SessionExecution.Service,
   SessionExecution.Service.of({
@@ -40,6 +41,8 @@ const execution = Layer.succeed(
       Effect.sync(() => {
         wakeCalls.push(sessionID)
       }),
+    exclusive: (_sessionID, effect) => effect,
+    exclusiveActive: (sessionID) => Effect.sync(() => exclusiveSessions.has(sessionID)),
   }),
 )
 const it = testEffect(
@@ -159,6 +162,33 @@ describe("SessionV2.prompt", () => {
         prompt: { text: "Fix the failing tests" },
         delivery: "steer",
       })
+    }),
+  )
+
+  it.effect("queues prompts admitted while an orchestration owns the session", () =>
+    Effect.gen(function* () {
+      yield* setup
+      exclusiveSessions.add(sessionID)
+      const session = yield* SessionV2.Service
+      const message = yield* session.prompt({
+        sessionID,
+        prompt: Prompt.make({ text: "Wait until the discussion completes" }),
+        resume: false,
+      })
+
+      expect(yield* admitted(message.id)).toHaveProperty("delivery", "queue")
+    }).pipe(Effect.ensuring(Effect.sync(() => exclusiveSessions.delete(sessionID)))),
+  )
+
+  it.effect("records final orchestration context as synthetic history instead of a user input", () =>
+    Effect.gen(function* () {
+      yield* setup
+      const session = yield* SessionV2.Service
+      yield* session.synthetic({ sessionID, text: "Internal finalization context" })
+
+      const history = yield* session.history({ sessionID, limit: 10 })
+      expect(history.events.map((event) => event.type)).toContain("session.next.synthetic")
+      expect(yield* admittedCount).toBe(0)
     }),
   )
 

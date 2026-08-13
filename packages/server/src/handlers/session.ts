@@ -194,21 +194,11 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                     message: `Session not found: ${error.sessionID}`,
                   }),
               ),
-              Effect.catchTag(
-                "Discussion.InvalidAgentError",
-                (error) =>
-                  new InvalidRequestError({
-                    field: "agent",
-                    message: `Session ${error.sessionID} is not using Discuss mode`,
-                  }),
-              ),
-              Effect.catchTag(
-                "Discussion.MissingModelError",
-                (error) =>
-                  new InvalidRequestError({
-                    field: "model",
-                    message: `Session ${error.sessionID} has no final model`,
-                  }),
+              Effect.catchTag("Discussion.InvalidModelError", (error) =>
+                new InvalidRequestError({
+                  field: error.role === "final" ? "finalModel" : "model",
+                  message: `Discussion ${error.role} model is unavailable: ${error.message}`,
+                }),
               ),
               Effect.catchTag(
                 "Discussion.InvalidRoundsError",

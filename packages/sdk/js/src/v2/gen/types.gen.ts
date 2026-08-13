@@ -2717,6 +2717,12 @@ export type ConflictError = {
   resource?: string
 }
 
+export type UnknownError1 = {
+  _tag: "UnknownError"
+  message: string
+  ref?: string
+}
+
 export type ServiceUnavailableError = {
   _tag: "ServiceUnavailableError"
   message: string
@@ -2728,12 +2734,6 @@ export type MessageNotFoundError = {
   sessionID: string
   messageID: string
   message: string
-}
-
-export type UnknownError1 = {
-  _tag: "UnknownError"
-  message: string
-  ref?: string
 }
 
 export type SessionDurableEvent =
@@ -3945,6 +3945,8 @@ export type SessionInputAdmitted = {
   timeCreated: number
   promotedSeq?: number
 }
+
+export type SessionDiscussionRounds = number
 
 export type SessionMessageAgentSwitched = {
   id: string
@@ -11253,6 +11255,7 @@ export type V2HealthGetResponses = {
    */
   200: {
     healthy: true
+    protocol: "v2"
   }
 }
 
@@ -11373,6 +11376,7 @@ export type V2SessionListResponse = V2SessionListResponses[keyof V2SessionListRe
 export type V2SessionCreateData = {
   body: {
     id?: string
+    parentID?: string
     agent?: string
     model?: ModelRef
     location?: LocationRef
@@ -11595,6 +11599,55 @@ export type V2SessionPromptResponses = {
 }
 
 export type V2SessionPromptResponse = V2SessionPromptResponses[keyof V2SessionPromptResponses]
+
+export type V2SessionDiscussData = {
+  body: {
+    id?: string
+    prompt: PromptInput
+    rounds: SessionDiscussionRounds
+    model: ModelRef
+    finalModel: ModelRef
+  }
+  path: {
+    sessionID: string
+  }
+  query?: never
+  url: "/api/session/{sessionID}/discuss"
+}
+
+export type V2SessionDiscussErrors = {
+  /**
+   * InvalidRequestError
+   */
+  400: InvalidRequestError
+  /**
+   * UnauthorizedError
+   */
+  401: UnauthorizedError
+  /**
+   * SessionNotFoundError
+   */
+  404: SessionNotFoundError
+  /**
+   * ConflictError
+   */
+  409: ConflictError
+  /**
+   * UnknownError
+   */
+  500: UnknownError1
+}
+
+export type V2SessionDiscussError = V2SessionDiscussErrors[keyof V2SessionDiscussErrors]
+
+export type V2SessionDiscussResponses = {
+  /**
+   * <No Content>
+   */
+  204: void
+}
+
+export type V2SessionDiscussResponse = V2SessionDiscussResponses[keyof V2SessionDiscussResponses]
 
 export type V2SessionCompactData = {
   body?: never

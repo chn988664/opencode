@@ -2,6 +2,7 @@ import { createSimpleContext } from "@opencode-ai/ui/context"
 import { createMemo, startTransition } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useModels, type ModelKey as AvailableModelKey } from "@/context/models"
+import { useLocal } from "@/context/local"
 import { useSDK } from "@/context/sdk"
 import { useServerSDK } from "@/context/server-sdk"
 import { Persist, persisted } from "@/utils/persist"
@@ -44,6 +45,7 @@ export const { use: useDiscussion, provider: DiscussionProvider } = createSimple
     const sdk = useSDK()
     const serverSDK = useServerSDK()
     const models = useModels()
+    const local = useLocal()
 
     const [saved, setSaved] = persisted(
       {
@@ -65,8 +67,14 @@ export const { use: useDiscussion, provider: DiscussionProvider } = createSimple
     const current = () => {
       const selected = saved.model
       if (selected && valid(selected)) return models.find(selected)
-      const fallback = models.list().find((item) => models.visible({ providerID: item.provider.id, modelID: item.id }))
-      return fallback
+      const primary = local.model.current()
+      const fallback = models.list().find((item) => {
+        if (!models.visible({ providerID: item.provider.id, modelID: item.id })) return false
+        // Keep the two roles independent by default; an explicit persisted selection may still intentionally reuse
+        // the final model when only one configured model is available or the user chooses it.
+        return primary?.provider.id !== item.provider.id || primary.id !== item.id
+      })
+      return fallback ?? models.list().find((item) => models.visible({ providerID: item.provider.id, modelID: item.id }))
     }
 
     const recent = createMemo(() =>

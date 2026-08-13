@@ -73,31 +73,17 @@ export function createApiForServer(input: {
     fetch: input.fetch,
     headers: auth,
   })
+  const generated = createOpencodeClient({
+    baseUrl: input.server.url,
+    fetch: input.fetch,
+    headers: auth,
+    throwOnError: true,
+  })
 
+  // The generated V2 SDK now owns this endpoint. Keep the adapter only for the app's legacy-compatible API shape;
+  // request encoding, status handling, authentication, and cancellation remain centralized in the SDK.
   const discuss = async (value: SessionDiscussInput) => {
-    // The app currently ships a pinned client package. Keep this new endpoint in a narrow adapter until that
-    // package is regenerated, while still using the same authenticated server and session-location middleware.
-    const request = input.fetch ?? globalThis.fetch
-    const response = await request(
-      new URL(`/api/session/${encodeURIComponent(value.sessionID)}/discuss`, input.server.url),
-      {
-        method: "POST",
-        headers: {
-          ...auth,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({
-          id: value.id,
-          prompt: value.prompt,
-          rounds: value.rounds,
-          model: value.model,
-          finalModel: value.finalModel,
-        }),
-      },
-    )
-    if (response.ok) return
-    const message = await response.text()
-    throw new Error(message || `Discuss request failed with HTTP ${response.status}`)
+    await generated.v2.session.discuss(value)
   }
 
   return {

@@ -17,6 +17,11 @@ const missingAgentPermissions: Permission.Ruleset = [{ action: "*", resource: "*
 export const ID = Permission.ID
 export type ID = typeof ID.Type
 
+export const DISCUSS_AGENT = AgentV2.ID.make("discuss")
+// This is an authoritative server-side cap. Agent configuration may narrow these actions, but it cannot add
+// mutation-capable actions back to a Discuss participant after the configuration layer has been materialized.
+export const DISCUSS_READ_ACTIONS: ReadonlySet<string> = new Set(["read", "glob", "grep", "list"])
+
 export const Source = Permission.Source
 export type Source = typeof Source.Type
 
@@ -153,6 +158,14 @@ const layer = Layer.effect(
     }
 
     const evaluateInput = EffectRuntime.fnUntraced(function* (input: AssertInput) {
+      const session = yield* sessions.get(input.sessionID)
+      const agentID = input.agent ?? session?.agent
+      if (agentID === DISCUSS_AGENT && !DISCUSS_READ_ACTIONS.has(input.action)) {
+        return {
+          effect: "deny" as const,
+          rules: [{ action: input.action, resource: "*", effect: "deny" as const }],
+        }
+      }
       const rules = yield* configured(input.sessionID, input.agent)
       if (denied(input, rules)) return { effect: "deny" as const, rules }
       const all = [...rules, ...(yield* savedRules())]

@@ -189,6 +189,7 @@ import type {
   SessionDeleteResponses,
   SessionDiffErrors,
   SessionDiffResponses,
+  SessionDiscussionRounds,
   SessionForkErrors,
   SessionForkResponses,
   SessionGetErrors,
@@ -341,6 +342,8 @@ import type {
   V2SessionContextResponses,
   V2SessionCreateErrors,
   V2SessionCreateResponses,
+  V2SessionDiscussErrors,
+  V2SessionDiscussResponses,
   V2SessionEventsErrors,
   V2SessionEventsResponses,
   V2SessionGetErrors,
@@ -5474,6 +5477,7 @@ export class Session3 extends HeyApiClient {
   public create<ThrowOnError extends boolean = false>(
     parameters?: {
       id?: string
+      parentID?: string
       agent?: string
       model?: ModelRef
       location?: LocationRef
@@ -5486,6 +5490,7 @@ export class Session3 extends HeyApiClient {
         {
           args: [
             { in: "body", key: "id" },
+            { in: "body", key: "parentID" },
             { in: "body", key: "agent" },
             { in: "body", key: "model" },
             { in: "body", key: "location" },
@@ -5645,6 +5650,49 @@ export class Session3 extends HeyApiClient {
     )
     return (options?.client ?? this.client).post<V2SessionPromptResponses, V2SessionPromptErrors, ThrowOnError>({
       url: "/api/session/{sessionID}/prompt",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Run fixed-round discussion
+   *
+   * Run a fixed number of read-only peer analysis rounds, then ask the session model to summarize the result.
+   */
+  public discuss<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      id?: string
+      prompt?: PromptInput
+      rounds?: SessionDiscussionRounds
+      model?: ModelRef
+      finalModel?: ModelRef
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "body", key: "id" },
+            { in: "body", key: "prompt" },
+            { in: "body", key: "rounds" },
+            { in: "body", key: "model" },
+            { in: "body", key: "finalModel" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<V2SessionDiscussResponses, V2SessionDiscussErrors, ThrowOnError>({
+      url: "/api/session/{sessionID}/discuss",
       ...options,
       ...params,
       headers: {

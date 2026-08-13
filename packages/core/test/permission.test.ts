@@ -141,6 +141,30 @@ describe("PermissionV2", () => {
     }),
   )
 
+  it.effect("keeps Discuss mutation permissions denied even when configuration allows everything", () =>
+    Effect.gen(function* () {
+      yield* setup([{ action: "*", resource: "*", effect: "allow" }])
+      const agents = yield* AgentV2.Service
+      yield* agents.transform((editor) =>
+        editor.update(AgentV2.ID.make("discuss"), (agent) => {
+          agent.permissions = [{ action: "*", resource: "*", effect: "allow" }]
+        }),
+      )
+      const service = yield* PermissionV2.Service
+
+      expect(
+        yield* service.ask(
+          assertion({ agent: AgentV2.ID.make("discuss"), action: "bash", resources: ["pwd"] }),
+        ),
+      ).toMatchObject({ effect: "deny" })
+      expect(
+        yield* service.ask(
+          assertion({ agent: AgentV2.ID.make("discuss"), action: "read", resources: ["src/index.ts"] }),
+        ),
+      ).toMatchObject({ effect: "allow" })
+    }),
+  )
+
   it.effect("allows and denies from explicit rules without asking", () =>
     Effect.gen(function* () {
       yield* setup([{ action: "read", resource: "*", effect: "allow" }])
