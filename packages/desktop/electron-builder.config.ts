@@ -31,7 +31,7 @@ async function signWindows(configuration: { path: string }) {
 
 const channel = (() => {
   const raw = process.env.OPENCODE_CHANNEL
-  if (raw === "dev" || raw === "beta" || raw === "prod") return raw
+  if (raw === "dev" || raw === "beta" || raw === "prod" || raw === "compare") return raw
   return "dev"
 })()
 
@@ -39,6 +39,7 @@ const APP_IDS = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
   prod: "ai.opencode.desktop",
+  compare: "ai.opencompare.desktop",
 } as const
 
 const getBase = (appId: string): Configuration => ({
@@ -152,6 +153,22 @@ function getConfig() {
         publish: { provider: "github", owner: "anomalyco", repo: "opencode", channel: "latest" },
         deb: { fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
         rpm: { packageName: "opencode", fpm: [metainfoFpm(appId), legacyDesktopEntryFpm] },
+      }
+    }
+    case "compare": {
+      return {
+        ...base,
+        appId,
+        // A distinct product name keeps electron-builder from installing this app as
+        // `/Applications/OpenCode.app`, which would replace the official app bundle.
+        productName: "OpenCompare",
+        artifactName: "opencompare-desktop-${os}-${arch}.${ext}",
+        // Launch Services routes URL schemes independently of Bundle ID. A dedicated
+        // scheme prevents the compare build from competing with official `opencode://`
+        // links when both applications are installed.
+        protocols: { name: "OpenCompare", schemes: ["opencompare"] },
+        deb: { fpm: [metainfoFpm(appId)] },
+        rpm: { packageName: "opencompare", fpm: [metainfoFpm(appId)] },
       }
     }
   }

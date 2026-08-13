@@ -7,6 +7,7 @@ const channels = [
   { channel: "dev", appId: "ai.opencode.desktop.dev" },
   { channel: "beta", appId: "ai.opencode.desktop.beta" },
   { channel: "prod", appId: "ai.opencode.desktop" },
+  { channel: "compare", appId: "ai.opencompare.desktop" },
 ] as const
 
 for (const channel of channels) {
@@ -28,6 +29,21 @@ for (const channel of channels) {
     expect(config.rpm?.fpm).toContainEqual(expect.stringContaining(`/usr/share/metainfo/${channel.appId}.metainfo.xml`))
   })
 }
+
+test("keeps the compare package independent from official OpenCode", async () => {
+  const previous = process.env.OPENCODE_CHANNEL
+  process.env.OPENCODE_CHANNEL = "compare"
+
+  const module = await import("./electron-builder.config.ts?compare-identity")
+  const config = module.default as Configuration
+
+  if (previous === undefined) delete process.env.OPENCODE_CHANNEL
+  else process.env.OPENCODE_CHANNEL = previous
+
+  expect(config.productName).toBe("OpenCompare")
+  expect(config.protocols).toEqual({ name: "OpenCompare", schemes: ["opencompare"] })
+  expect(config.artifactName).toBe("opencompare-desktop-${os}-${arch}.${ext}")
+})
 
 test("keeps a hidden prod launcher for old Linux pins", async () => {
   const previous = process.env.OPENCODE_CHANNEL
@@ -73,7 +89,7 @@ test("bundles the CLI outside the dev app archive", async () => {
   })
 })
 
-for (const channel of ["beta", "prod"] as const) {
+for (const channel of ["beta", "prod", "compare"] as const) {
   test(`does not bundle the CLI in ${channel} builds`, async () => {
     const previous = process.env.OPENCODE_CHANNEL
     process.env.OPENCODE_CHANNEL = channel

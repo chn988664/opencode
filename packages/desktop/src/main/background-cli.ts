@@ -16,7 +16,7 @@ type Logger = {
   error(message: string, meta?: Record<string, unknown>): void
 }
 
-export async function startBackgroundCli(logger: Logger, shellStateHome?: string) {
+export async function startBackgroundCli(logger: Logger, shellStateHome?: string, isolatedStateHome?: string) {
   const bundled = app.isPackaged
     ? join(process.resourcesPath, executableName())
     : join(root, "../../resources", executableName())
@@ -24,9 +24,14 @@ export async function startBackgroundCli(logger: Logger, shellStateHome?: string
   const version = await run(bundled, ["--version"], logger)
   const binary = app.isPackaged ? await installCli(bundled, version, logger) : bundled
 
-  const candidates = [
-    ...new Set([stateHome, shellStateHome, ...desktopStateNames.map((name) => join(app.getPath("appData"), name))]),
-  ].filter((candidate) => candidate === undefined || existsSync(candidate))
+  // The compare build passes its app-specific userData directory here. In that
+  // mode, skip ambient XDG state and the legacy desktop identities entirely;
+  // otherwise service discovery could reuse the official OpenCode daemon.
+  const candidates = isolatedStateHome
+    ? [isolatedStateHome]
+    : [
+        ...new Set([stateHome, shellStateHome, ...desktopStateNames.map((name) => join(app.getPath("appData"), name))]),
+      ].filter((candidate) => candidate === undefined || existsSync(candidate))
   const discovered = await Promise.all(
     candidates.map(async (candidate) => ({
       stateHome: candidate,
@@ -39,7 +44,7 @@ export async function startBackgroundCli(logger: Logger, shellStateHome?: string
     ...endpoint(found?.url),
   })
 
-  const daemonStateHome = found?.stateHome ?? stateHome
+  const daemonStateHome = found?.stateHome ?? isolatedStateHome ?? stateHome
   const url = await run(binary, ["service", "start"], logger, { stateHome: daemonStateHome })
   const password = await run(binary, ["service", "get", "password"], logger, {
     redact: true,

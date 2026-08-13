@@ -54,12 +54,17 @@ const APP_NAMES: Record<string, string> = {
   dev: "OpenCode Dev",
   beta: "OpenCode Beta",
   prod: "OpenCode",
+  compare: "OpenCompare",
 }
 const APP_IDS: Record<string, string> = {
   dev: "ai.opencode.desktop.dev",
   beta: "ai.opencode.desktop.beta",
   prod: "ai.opencode.desktop",
+  compare: "ai.opencompare.desktop",
 }
+// The compare package has its own Launch Services registration. Keeping the
+// official scheme for the other channels preserves their existing behavior.
+const PROTOCOL_SCHEME = CHANNEL === "compare" ? "opencompare" : "opencode"
 const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
 const SIDECAR_VERSION = process.env.OPENCODE_SIDECAR_V2 === "1" ? "v2" : "v1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
@@ -203,7 +208,7 @@ const main = Effect.gen(function* () {
   const shellEnv = preferAppEnv(app.getPath("userData"))
 
   app.on("second-instance", (_event: Event, argv: string[]) => {
-    const urls = argv.filter((arg: string) => arg.startsWith("opencode://"))
+    const urls = argv.filter((arg: string) => arg.startsWith(`${PROTOCOL_SCHEME}://`))
     if (urls.length) {
       logger.log("deep link received via second-instance", { urls })
       emitDeepLinks(urls)
@@ -268,7 +273,7 @@ const main = Effect.gen(function* () {
       }),
     ),
   )
-  app.setAsDefaultProtocolClient("opencode")
+  app.setAsDefaultProtocolClient(PROTOCOL_SCHEME)
   registerRendererProtocol()
   setDockIcon()
   const updater = setupAutoUpdater(stopSidecars)
@@ -332,7 +337,16 @@ const main = Effect.gen(function* () {
 
     if (SIDECAR_VERSION === "v2") {
       logger.log("spawning v2 sidecar")
-      const sidecar = yield* Effect.promise(() => startBackgroundCli(logger, shellEnv?.XDG_STATE_HOME))
+      // The v2 service discovery normally reuses any existing OpenCode daemon.
+      // Compare must use its own state root so it cannot attach to the official
+      // app's daemon when both applications are running at the same time.
+      const sidecar = yield* Effect.promise(() =>
+        startBackgroundCli(
+          logger,
+          shellEnv?.XDG_STATE_HOME,
+          CHANNEL === "compare" ? app.getPath("userData") : undefined,
+        ),
+      )
       yield* Deferred.succeed(serverReady, {
         url: sidecar.url,
         username: sidecar.username,

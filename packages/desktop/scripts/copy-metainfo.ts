@@ -1,10 +1,20 @@
 import { resolveChannel } from "./utils"
 
 const arg = process.argv[2]
-const channel = arg === "dev" || arg === "beta" || arg === "prod" ? arg : resolveChannel()
+const channel = arg === "dev" || arg === "beta" || arg === "prod" || arg === "compare" ? arg : resolveChannel()
 
-const appId = channel === "prod" ? "ai.opencode.desktop" : `ai.opencode.desktop.${channel}`
-const productName = channel === "prod" ? "OpenCode" : `OpenCode ${channel.charAt(0).toUpperCase() + channel.slice(1)}`
+const appId =
+  channel === "prod"
+    ? "ai.opencode.desktop"
+    : channel === "compare"
+      ? "ai.opencompare.desktop"
+      : `ai.opencode.desktop.${channel}`
+const productName =
+  channel === "prod"
+    ? "OpenCode"
+    : channel === "compare"
+      ? "OpenCompare"
+      : `OpenCode ${channel.charAt(0).toUpperCase() + channel.slice(1)}`
 const summary = `Open source AI coding agent${channel !== "prod" ? ` (${channel})` : ""}`
 
 const xml = `<?xml version="1.0" encoding="UTF-8"?>

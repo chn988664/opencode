@@ -43,6 +43,10 @@ describe("layout deep links", () => {
     expect(parseDeepLink("opencode://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
   })
 
+  test("parses OpenCompare deep links", () => {
+    expect(parseDeepLink("opencompare://open-project?directory=/tmp/demo")).toBe("/tmp/demo")
+  })
+
   test("ignores non-project deep links", () => {
     expect(parseDeepLink("opencode://other?directory=/tmp/demo")).toBeUndefined()
     expect(parseDeepLink("https://example.com")).toBeUndefined()

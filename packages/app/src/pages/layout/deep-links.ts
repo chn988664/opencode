@@ -1,7 +1,10 @@
 export const deepLinkEvent = "opencode:deep-link"
 
 const parseUrl = (input: string) => {
-  if (!input.startsWith("opencode://")) return
+  // The renderer bundle is shared by official OpenCode and OpenCompare. The
+  // main process registers only the scheme belonging to its own channel, but
+  // the shared parser must understand both forms after IPC forwards the URL.
+  if (!input.startsWith("opencode://") && !input.startsWith("opencompare://")) return
   if (typeof URL.canParse === "function" && !URL.canParse(input)) return
   try {
     return new URL(input)
