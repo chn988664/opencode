@@ -85,6 +85,10 @@ const SessionActive = Schema.Struct({
 }).annotate({ identifier: "SessionActive" })
 
 const SessionHistoryLimit = PositiveInt.check(Schema.isLessThanOrEqualTo(100))
+const DiscussionRounds = PositiveInt.check(Schema.isLessThanOrEqualTo(10)).annotate({
+  identifier: "Session.DiscussionRounds",
+  description: "Number of fixed discussion rounds. Must be between 1 and 10.",
+})
 
 export const SessionHistoryQuery = Schema.Struct({
   limit: Schema.NumberFromString.pipe(Schema.decodeTo(SessionHistoryLimit), Schema.optional),
@@ -129,6 +133,7 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
       HttpApiEndpoint.post("session.create", "/api/session", {
         payload: Schema.Struct({
           id: Session.ID.pipe(Schema.optional),
+          parentID: Session.ID.pipe(Schema.optional),
           agent: Agent.ID.pipe(Schema.optional),
           model: Model.Ref.pipe(Schema.optional),
           location: Location.Ref.pipe(Schema.optional),
@@ -219,6 +224,29 @@ export const makeSessionGroup = <I extends HttpApiMiddleware.AnyId, S>(sessionLo
             identifier: "v2.session.prompt",
             summary: "Send message",
             description: "Durably admit one session input and schedule agent-loop execution unless resume is false.",
+          }),
+        ),
+    )
+    .add(
+      HttpApiEndpoint.post("session.discuss", "/api/session/:sessionID/discuss", {
+        params: { sessionID: Session.ID },
+        payload: Schema.Struct({
+          id: SessionMessage.ID.pipe(Schema.optional),
+          prompt: PromptInput.Prompt,
+          rounds: DiscussionRounds,
+          model: Model.Ref,
+          finalModel: Model.Ref,
+        }),
+        success: HttpApiSchema.NoContent,
+        error: [ConflictError, InvalidRequestError, SessionNotFoundError, UnknownError],
+      })
+        .middleware(sessionLocationMiddleware)
+        .annotateMerge(
+          OpenApi.annotations({
+            identifier: "v2.session.discuss",
+            summary: "Run fixed-round discussion",
+            description:
+              "Run a fixed number of read-only peer analysis rounds, then ask the session model to summarize the result.",
           }),
         ),
     )

@@ -98,6 +98,7 @@ export const dict = {
   "command.category.provider": "Ofruesi",
   "command.category.server": "Serveri",
   "command.category.session": "Sesioni",
+  "prompt.discussion.rounds": "Raundet",
   "command.category.theme": "Tema",
   "command.category.language": "Gjuha",
   "command.category.file": "Skedari",

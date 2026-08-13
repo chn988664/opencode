@@ -147,6 +147,28 @@ describe("createCompatibleApi", () => {
     expect(detections).toBe(1)
   })
 
+  test("routes V2 discussions with separate peer and final models", async () => {
+    const { api, requests } = setup("v2")
+    await api.session.discuss({
+      sessionID: "ses_1",
+      id: "msg_1",
+      prompt: { text: "compare the implementations" },
+      rounds: 3,
+      model: { providerID: "peer-provider", id: "peer-model" },
+      finalModel: { providerID: "final-provider", id: "final-model", variant: "reasoning" },
+    })
+
+    expect(new URL(requests[0]!.url).pathname).toBe("/api/session/ses_1/discuss")
+    expect(requests[0]!.method).toBe("POST")
+    expect(await requests[0]!.json()).toEqual({
+      id: "msg_1",
+      prompt: { text: "compare the implementations" },
+      rounds: 3,
+      model: { providerID: "peer-provider", id: "peer-model" },
+      finalModel: { providerID: "final-provider", id: "final-model", variant: "reasoning" },
+    })
+  })
+
   /*
   test("keeps V2 session actions on the current API", async () => {
     const { api, requests } = setup("v2")

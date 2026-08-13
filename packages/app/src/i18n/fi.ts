@@ -5,6 +5,7 @@ export const dict = {
   "command.category.provider": "Palveluntarjoaja",
   "command.category.server": "Palvelin",
   "command.category.session": "Istunto",
+  "prompt.discussion.rounds": "Kierrokset",
   "command.category.theme": "Teema",
   "command.category.language": "Kieli",
   "command.category.file": "Tiedosto",

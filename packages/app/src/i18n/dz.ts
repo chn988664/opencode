@@ -100,6 +100,7 @@ export const dict: Record<string, string> = {
   "command.category.provider": "བྱིན་མི།",
   "command.category.server": "སར་བར།",
   "command.category.session": "ལཱ་ཡུན།",
+  "prompt.discussion.rounds": "རེས་འཁོར",
   "command.category.theme": "བརྗོད༌དོན",
   "command.category.language": "སྐད༌ཡིག",
   "command.category.file": "ཡིག༌སྣོད",

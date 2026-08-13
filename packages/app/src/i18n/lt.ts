@@ -101,6 +101,7 @@ export const dict = {
   "command.category.provider": "Teikėjas",
   "command.category.server": "Serveris",
   "command.category.session": "Seansas",
+  "prompt.discussion.rounds": "Raundai",
   "command.category.theme": "tema",
   "command.category.language": "Kalba",
   "command.category.file": "Failas",

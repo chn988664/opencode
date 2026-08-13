@@ -104,6 +104,7 @@ export const dict = {
   "command.category.provider": "Nhà cung cấp",
   "command.category.server": "Máy chủ",
   "command.category.session": "Phiên",
+  "prompt.discussion.rounds": "Vòng",
   "command.category.theme": "Chủ đề",
   "command.category.language": "Ngôn ngữ",
   "command.category.file": "Tệp",

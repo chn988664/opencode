@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "អ្នកផ្តល់សេវា",
   "command.category.server": "ម៉ាស៊ីនមេ",
   "command.category.session": "សម័យ",
+  "prompt.discussion.rounds": "ជុំ",
   "command.category.theme": "ប្រធានបទ",
   "command.category.language": "ភាសា",
   "command.category.file": "ឯកសារ",

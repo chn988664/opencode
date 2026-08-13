@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "አቅራቢ",
   "command.category.server": "አገልጋይ",
   "command.category.session": "ክፍለ ጊዜ",
+  "prompt.discussion.rounds": "ዙሮች",
   "command.category.theme": "ገጽታ",
   "command.category.language": "ቋንቋ",
   "command.category.file": "ፋይል",

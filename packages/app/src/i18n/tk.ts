@@ -98,6 +98,7 @@ export const dict = {
   "command.category.provider": "Üpjün ediji",
   "command.category.server": "Serwer",
   "command.category.session": "Sessiýa",
+  "prompt.discussion.rounds": "Aýlawlar",
   "command.category.theme": "Mowzuk",
   "command.category.language": "Dil",
   "command.category.file": "Faýl",

@@ -99,6 +99,7 @@ export const dict = {
   "command.category.provider": "ပံ့ပိုးပေးသူ",
   "command.category.server": "ဆာဗာ",
   "command.category.session": "အပိုင်း",
+  "prompt.discussion.rounds": "အလှည့်များ",
   "command.category.theme": "အပြင်အဆင်",
   "command.category.language": "ဘာသာစကား",
   "command.category.file": "ဖိုင်",

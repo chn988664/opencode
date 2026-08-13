@@ -4,9 +4,10 @@ import { ProviderIcon } from "@opencode-ai/ui/provider-icon"
 import { ButtonV2 } from "@opencode-ai/ui/v2/button-v2"
 import { Icon } from "@opencode-ai/ui/v2/icon"
 import { KeybindV2 } from "@opencode-ai/ui/v2/keybind-v2"
+import { MenuV2 } from "@opencode-ai/ui/v2/menu-v2"
 import { TooltipV2 } from "@opencode-ai/ui/v2/tooltip-v2"
 import type { ReferenceInfo } from "@opencode-ai/sdk/v2/client"
-import { createEffect, createMemo, on, Show } from "solid-js"
+import { createEffect, createMemo, For, on, Show } from "solid-js"
 import { ModelSelectorPopoverV2 } from "@/components/dialog-select-model"
 import { DialogSelectModelUnpaidV2 } from "@/components/dialog-select-model-unpaid-v2"
 import type { PromptInputProps } from "@/components/prompt-input/contracts"
@@ -42,7 +43,10 @@ export type PromptInputV2ComposerProps = {
 export type PromptInputV2ControllerProps = Omit<PromptInputProps, "class" | "submission">
 export type PromptInputV2ComposerController = PromptInputV2Interaction & {
   readonly model: PromptInputProps["controls"]["model"]
+  readonly controls: PromptInputProps["controls"]
 }
+
+const DISCUSSION_ROUNDS = Array.from({ length: 10 }, (_, index) => String(index + 1))
 
 export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
   const dialog = useDialog()
@@ -62,6 +66,9 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
           <PromptInputV2ModelControl
             loading={props.controller.model.loading}
             paid={props.controller.model.paid}
+            discussion={
+              props.controller.controls.agents.current === "discuss" ? props.controller.controls.discussion : undefined
+            }
             title={language.t("command.model.choose")}
             keybind={command.keybindParts("model.choose")}
             model={props.controller.model.selection}
@@ -71,6 +78,7 @@ export function PromptInputV2Composer(props: PromptInputV2ComposerProps) {
             onUnpaidClick={() =>
               dialog.show(() => <DialogSelectModelUnpaidV2 model={props.controller.model.selection} />)
             }
+            onDiscussionUnpaidClick={(model) => dialog.show(() => <DialogSelectModelUnpaidV2 model={model} />)}
           />
         }
       />
@@ -219,6 +227,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     onAbort: props.onAbort,
     onSubmit: props.onSubmit,
     model: props.controls.model.selection,
+    discussion: props.controls.discussion,
   })
 
   const referenceDescription = (reference: ReferenceInfo) =>
@@ -409,6 +418,7 @@ export function usePromptInputV2Controller(props: PromptInputV2ControllerProps):
     },
   })
   Object.defineProperty(controller, "model", { get: () => props.controls.model })
+  Object.defineProperty(controller, "controls", { get: () => props.controls })
 
   command.register("prompt-input", () => [
     {
@@ -478,7 +488,10 @@ function PromptInputV2ModelControl(props: {
   modelName: string
   onClose: () => void
   onUnpaidClick: () => void
+  onDiscussionUnpaidClick: (model: PromptInputProps["controls"]["model"]["selection"]) => void
+  discussion?: PromptInputProps["controls"]["discussion"]
 }) {
+  const language = useLanguage()
   const shouldAnimate = createMemo<boolean>((previous) => previous ?? props.loading)
   const content = () => (
     <>
@@ -499,55 +512,150 @@ function PromptInputV2ModelControl(props: {
   )
   return (
     <Show when={!props.loading}>
-      <TooltipV2
-        placement="top"
-        gutter={4}
-        value={
-          <>
-            {props.title}
-            <KeybindV2 keys={props.keybind} variant="neutral" />
-          </>
-        }
-      >
-        <Show
-          when={props.paid}
-          fallback={
-            <ButtonV2
-              data-action="prompt-model"
-              data-control-type="dialog"
-              variant="ghost-muted"
-              size="normal"
-              class="min-w-0 max-w-[220px] justify-start ![font-weight:440] group"
-              classList={{ "animate-in fade-in": shouldAnimate() }}
-              style={{ height: "28px" }}
-              onClick={props.onUnpaidClick}
+      <div class="flex items-center gap-1.5">
+        <Show when={props.discussion}>
+          {(discussion) => (
+            <MenuV2 placement="top-start" gutter={4}>
+              <MenuV2.Trigger
+                as="button"
+                type="button"
+                class="flex h-7 min-w-0 items-center gap-1 rounded-sm px-1.5 text-[13px] text-v2-text-text-base hover:bg-v2-overlay-simple-overlay-hover focus-visible:outline-none"
+                aria-label={language.t("prompt.discussion.rounds")}
+                data-action="prompt-discussion-rounds"
+              >
+                <span>{discussion().rounds()}</span>
+                <Icon name="chevron-down" class="size-3.5 text-v2-icon-icon-muted" />
+              </MenuV2.Trigger>
+              <MenuV2.Portal>
+                <MenuV2.Content class="w-[140px]">
+                  <MenuV2.Group>
+                    <MenuV2.GroupLabel>{language.t("prompt.discussion.rounds")}</MenuV2.GroupLabel>
+                    <For each={DISCUSSION_ROUNDS}>
+                      {(round) => (
+                        <MenuV2.Item onSelect={() => discussion().setRounds(Number(round))}>
+                          <span class="flex-1">{round}</span>
+                          <Show when={discussion().rounds() === Number(round)}>
+                            <Icon name="check" size="small" />
+                          </Show>
+                        </MenuV2.Item>
+                      )}
+                    </For>
+                  </MenuV2.Group>
+                </MenuV2.Content>
+              </MenuV2.Portal>
+            </MenuV2>
+          )}
+        </Show>
+        <Show when={props.discussion}>
+          {(discussion) => (
+            <Show
+              when={props.paid}
+              fallback={
+                <ButtonV2
+                  data-action="prompt-discussion-model"
+                  data-control-type="dialog"
+                  variant="ghost-muted"
+                  size="normal"
+                  class="min-w-0 max-w-[220px] justify-start ![font-weight:440] group"
+                  classList={{ "animate-in fade-in": shouldAnimate() }}
+                  style={{ height: "28px" }}
+                  onClick={() => props.onDiscussionUnpaidClick(discussion().model)}
+                >
+                  {discussionContent(discussion().model)}
+                </ButtonV2>
+              }
             >
-              {content()}
-            </ButtonV2>
+              <ModelSelectorPopoverV2
+                model={discussion().model}
+                trigger={(triggerProps) => (
+                  <ButtonV2
+                    {...triggerProps}
+                    variant="ghost-muted"
+                    size="normal"
+                    style={{ height: "28px" }}
+                    class="min-w-0 max-w-[220px] justify-start ![font-weight:440] group"
+                    classList={{ "animate-in fade-in": shouldAnimate() }}
+                    data-action="prompt-discussion-model"
+                    data-control-type="popover"
+                  >
+                    {discussionContent(discussion().model)}
+                  </ButtonV2>
+                )}
+                onClose={props.onClose}
+              />
+            </Show>
+          )}
+        </Show>
+        <TooltipV2
+          placement="top"
+          gutter={4}
+          value={
+            <>
+              {props.title}
+              <KeybindV2 keys={props.keybind} variant="neutral" />
+            </>
           }
         >
-          <ModelSelectorPopoverV2
-            model={props.model}
-            trigger={(triggerProps) => (
+          <Show
+            when={props.paid}
+            fallback={
               <ButtonV2
-                {...triggerProps}
+                data-action="prompt-model"
+                data-control-type="dialog"
                 variant="ghost-muted"
                 size="normal"
-                style={{ height: "28px" }}
                 class="min-w-0 max-w-[220px] justify-start ![font-weight:440] group"
                 classList={{ "animate-in fade-in": shouldAnimate() }}
-                data-action="prompt-model"
-                data-control-type="popover"
+                style={{ height: "28px" }}
+                onClick={props.onUnpaidClick}
               >
                 {content()}
               </ButtonV2>
-            )}
-            onClose={props.onClose}
-          />
-        </Show>
-      </TooltipV2>
+            }
+          >
+            <ModelSelectorPopoverV2
+              model={props.model}
+              trigger={(triggerProps) => (
+                <ButtonV2
+                  {...triggerProps}
+                  variant="ghost-muted"
+                  size="normal"
+                  style={{ height: "28px" }}
+                  class="min-w-0 max-w-[220px] justify-start ![font-weight:440] group"
+                  classList={{ "animate-in fade-in": shouldAnimate() }}
+                  data-action="prompt-model"
+                  data-control-type="popover"
+                >
+                  {content()}
+                </ButtonV2>
+              )}
+              onClose={props.onClose}
+            />
+          </Show>
+        </TooltipV2>
+      </div>
     </Show>
   )
+
+  function discussionContent(model: PromptInputProps["controls"]["model"]["selection"]) {
+    return (
+      <>
+        <Show when={model.current()?.provider?.id}>
+          {(providerID) => (
+            <ProviderIcon
+              id={providerID()}
+              class="size-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity duration-150"
+              style={{ "will-change": "opacity", transform: "translateZ(0)" }}
+            />
+          )}
+        </Show>
+        <span class="truncate leading-4">{model.current()?.name ?? language.t("dialog.model.select.title")}</span>
+        <span class="-ml-0.5 -mr-1 flex shrink-0">
+          <Icon name="chevron-down" />
+        </span>
+      </>
+    )
+  }
 }
 
 function openComment(

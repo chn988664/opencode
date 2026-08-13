@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "პროვაიდერი",
   "command.category.server": "სერვერი",
   "command.category.session": "სესია",
+  "prompt.discussion.rounds": "რაუნდები",
   "command.category.theme": "თემა",
   "command.category.language": "ენა",
   "command.category.file": "ფაილი",

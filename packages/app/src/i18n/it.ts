@@ -5,6 +5,7 @@ export const dict = {
   "command.category.provider": "Provider",
   "command.category.server": "Server",
   "command.category.session": "Sessione",
+  "prompt.discussion.rounds": "Turni",
   "command.category.theme": "Tema",
   "command.category.language": "Lingua",
   "command.category.file": "File",

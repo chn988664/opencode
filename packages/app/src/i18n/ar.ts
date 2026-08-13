@@ -103,6 +103,7 @@ export const dict = {
   "command.category.provider": "موفر",
   "command.category.server": "خادم",
   "command.category.session": "جلسة",
+  "prompt.discussion.rounds": "الجولات",
   "command.category.theme": "سمة",
   "command.category.language": "لغة",
   "command.category.file": "ملف",

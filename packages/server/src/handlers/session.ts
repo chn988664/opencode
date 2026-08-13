@@ -1,4 +1,5 @@
 import { SessionV2 } from "@opencode-ai/core/session"
+import { Discussion } from "../discussion"
 import { DateTime, Effect, Stream } from "effect"
 import { HttpApiBuilder, HttpApiSchema } from "effect/unstable/httpapi"
 import { Api } from "../api"
@@ -6,6 +7,7 @@ import { SessionsCursor } from "@opencode-ai/protocol/groups/session"
 import {
   ConflictError,
   InvalidCursorError,
+  InvalidRequestError,
   MessageNotFoundError,
   ServiceUnavailableError,
   SessionNotFoundError,
@@ -19,6 +21,7 @@ const DefaultSessionHistoryLimit = 50
 export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handlers) =>
   Effect.gen(function* () {
     const session = yield* SessionV2.Service
+    const discussion = yield* Discussion.Service
 
     return handlers
       .handle(
@@ -70,6 +73,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
           return {
             data: yield* session.create({
               id: ctx.payload.id,
+              parentID: ctx.payload.parentID,
               agent: ctx.payload.agent,
               model: ctx.payload.model,
               location: ctx.payload.location ?? { directory: AbsolutePath.make(process.cwd()) },
@@ -167,6 +171,77 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
                 ),
               ),
           }
+        }),
+      )
+      .handle(
+        "session.discuss",
+        Effect.fn(function* (ctx) {
+          yield* discussion
+            .run({
+              sessionID: ctx.params.sessionID,
+              id: ctx.payload.id,
+              prompt: ctx.payload.prompt,
+              rounds: ctx.payload.rounds,
+              model: ctx.payload.model,
+              finalModel: ctx.payload.finalModel,
+            })
+            .pipe(
+              Effect.catchTag(
+                "Session.NotFoundError",
+                (error) =>
+                  new SessionNotFoundError({
+                    sessionID: error.sessionID,
+                    message: `Session not found: ${error.sessionID}`,
+                  }),
+              ),
+              Effect.catchTag(
+                "Discussion.InvalidAgentError",
+                (error) =>
+                  new InvalidRequestError({
+                    field: "agent",
+                    message: `Session ${error.sessionID} is not using Discuss mode`,
+                  }),
+              ),
+              Effect.catchTag(
+                "Discussion.MissingModelError",
+                (error) =>
+                  new InvalidRequestError({
+                    field: "model",
+                    message: `Session ${error.sessionID} has no final model`,
+                  }),
+              ),
+              Effect.catchTag(
+                "Discussion.InvalidRoundsError",
+                (error) =>
+                  new InvalidRequestError({
+                    field: "rounds",
+                    message: `Discussion rounds must be between 1 and 10, received ${error.rounds}`,
+                  }),
+              ),
+              Effect.catchTag(
+                "Discussion.BusyError",
+                (error) =>
+                  new ConflictError({
+                    resource: error.sessionID,
+                    message: `A discussion is already running for session ${error.sessionID}`,
+                  }),
+              ),
+              Effect.catchTag("Discussion.RunError", (error) => {
+                const ref = `err_${crypto.randomUUID().slice(0, 8)}`
+                return Effect.logError("failed to run session discussion", { cause: error }).pipe(
+                  Effect.annotateLogs({ ref, sessionID: error.sessionID }),
+                  Effect.andThen(
+                    Effect.fail(
+                      new UnknownError({
+                        message: "Discuss execution failed. Check server logs for details.",
+                        ref,
+                      }),
+                    ),
+                  ),
+                )
+              }),
+            )
+          return HttpApiSchema.NoContent.make()
         }),
       )
       .handle(
@@ -365,6 +440,7 @@ export const SessionHandler = HttpApiBuilder.group(Api, "server.session", (handl
       .handle(
         "session.interrupt",
         Effect.fn(function* (ctx) {
+          yield* discussion.interrupt(ctx.params.sessionID)
           yield* session.interrupt(ctx.params.sessionID)
           return HttpApiSchema.NoContent.make()
         }),

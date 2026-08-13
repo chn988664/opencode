@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "ຜູ້ໃຫ້ບໍລິການ",
   "command.category.server": "ເຊີບເວີ",
   "command.category.session": "ເຊດຊັນ",
+  "prompt.discussion.rounds": "ຮອບ",
   "command.category.theme": "ຫົວຂໍ້",
   "command.category.language": "ພາສາ",
   "command.category.file": "ໄຟລ໌",

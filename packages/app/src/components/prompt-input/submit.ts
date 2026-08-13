@@ -39,6 +39,11 @@ export type FollowupDraft = {
   agent: string
   model: { providerID: string; modelID: string }
   variant?: string
+  discussion?: {
+    rounds: number
+    model: { providerID: string; modelID: string }
+    variant?: string
+  }
 }
 
 type FollowupSendInput = {
@@ -165,6 +170,51 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
       return false
     }
 
+    if (input.draft.discussion) {
+      await input.api.discuss({
+        sessionID: input.draft.sessionID,
+        id: messageID,
+        prompt: {
+          text: requestParts.flatMap((part) => (part.type === "text" ? [part.text] : [])).join("\n"),
+          files: requestParts.flatMap((part) => {
+            if (part.type !== "file") return []
+            const source = part.source?.text
+            return [
+              {
+                uri: part.url,
+                name: part.filename,
+                source: source ? { start: source.start, end: source.end, text: source.value } : undefined,
+              },
+            ]
+          }),
+          agents: requestParts.flatMap((part) => {
+            if (part.type !== "agent") return []
+            return [
+              {
+                name: part.name,
+                source: part.source
+                  ? { start: part.source.start, end: part.source.end, text: part.source.value }
+                  : undefined,
+              },
+            ]
+          }),
+        },
+        rounds: input.draft.discussion.rounds,
+        model: {
+          id: input.draft.discussion.model.modelID,
+          providerID: input.draft.discussion.model.providerID,
+          variant: input.draft.discussion.variant,
+        },
+        finalModel: {
+          id: input.draft.model.modelID,
+          providerID: input.draft.model.providerID,
+          variant: input.draft.variant,
+        },
+      })
+      setIdle()
+      return true
+    }
+
     await input.api.prompt({
       sessionID: input.draft.sessionID,
       id: messageID,
@@ -229,6 +279,10 @@ type PromptSubmitInput = {
   onAbort?: () => void
   onSubmit?: () => void
   model?: ModelSelection
+  discussion?: {
+    rounds: () => number
+    model: ModelSelection
+  }
 }
 
 export function createPromptSubmit(input: PromptSubmitInput) {
@@ -347,6 +401,16 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       return
     }
 
+    const discussionModel = currentAgent.name === "discuss" ? input.discussion?.model.current() : undefined
+    const discussionRounds = input.discussion?.rounds() ?? 0
+    if (currentAgent.name === "discuss" && (!discussionModel || discussionRounds < 1 || discussionRounds > 10)) {
+      showToast({
+        title: language.t("prompt.toast.modelAgentRequired.title"),
+        description: language.t("prompt.toast.modelAgentRequired.description"),
+      })
+      return
+    }
+
     input.addToHistory(currentPrompt, mode)
     input.resetHistoryNavigation()
 
@@ -454,6 +518,14 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       agent,
       model,
       variant,
+      discussion:
+        currentAgent.name === "discuss" && discussionModel && input.discussion
+          ? {
+              rounds: discussionRounds,
+              model: { providerID: discussionModel.provider.id, modelID: discussionModel.id },
+              variant: input.discussion.model.variant.current(),
+            }
+          : undefined,
     }
 
     const clearInput = () => {

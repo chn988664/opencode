@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "Furnizor",
   "command.category.server": "Server",
   "command.category.session": "Sesiune",
+  "prompt.discussion.rounds": "Runde",
   "command.category.theme": "Temă",
   "command.category.language": "Limbă",
   "command.category.file": "Fișier",

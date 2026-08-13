@@ -98,6 +98,7 @@ export const dict: Record<string, string> = {
   "command.category.provider": "प्रदायक",
   "command.category.server": "सर्भर",
   "command.category.session": "सत्र",
+  "prompt.discussion.rounds": "राउन्डहरू",
   "command.category.theme": "विषयवस्तु",
   "command.category.language": "भाषा",
   "command.category.file": "फाइल",

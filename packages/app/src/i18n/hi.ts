@@ -104,6 +104,7 @@ export const dict = {
   "command.category.provider": "प्रोवाइडर",
   "command.category.server": "सर्वर",
   "command.category.session": "सेशन",
+  "prompt.discussion.rounds": "राउंड",
   "command.category.theme": "थीम",
   "command.category.language": "भाषा",
   "command.category.file": "फ़ाइल",

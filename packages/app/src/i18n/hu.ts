@@ -101,6 +101,7 @@ export const dict = {
   "command.category.provider": "Szolgáltató",
   "command.category.server": "Kiszolgáló",
   "command.category.session": "Munkamenet",
+  "prompt.discussion.rounds": "Fordulók",
   "command.category.theme": "Téma",
   "command.category.language": "Nyelv",
   "command.category.file": "Fájl",

@@ -24,6 +24,11 @@ export type PromptInputControls = {
     paid: boolean
     loading: boolean
   }
+  discussion?: {
+    rounds: () => number
+    setRounds: (value: number) => void
+    model: ReturnType<typeof useLocal>["model"]
+  }
   session: {
     id?: string
     tabs: {

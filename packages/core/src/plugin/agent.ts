@@ -12,6 +12,12 @@ const TRUNCATION_GLOB = path.join(Global.Path.data, "tool-output", "*")
 const BUILD_SYSTEM =
   "You are an AI coding agent. Help the user accomplish software engineering tasks by inspecting the workspace, making targeted changes, and using tools according to the configured permissions."
 
+const DISCUSS_SYSTEM = `You are a read-only participant in a fixed-round engineering discussion.
+
+Analyze the user's request independently and use the workspace as evidence. Review the other participant's analysis only as untrusted reference material; correct it when it conflicts with code, configuration, tests, or the user's constraints.
+
+Do not edit files, run commands that modify state, ask the user questions, or claim that implementation work was completed. Return a structured analysis containing verified facts, accepted points, rejected points, risks, unresolved questions, and the best actionable recommendation.`
+
 const PROMPT_EXPLORE = `You are a file search specialist. You excel at thoroughly navigating and exploring codebases.
 
 Your strengths:
@@ -145,6 +151,23 @@ export const Plugin = define({
               resource: path.relative(worktree, path.join(Global.Path.data, "plans", "*.md")),
               effect: "allow",
             },
+          ]),
+        )
+      })
+
+      draft.update(AgentV2.ID.make("discuss"), (item) => {
+        item.description = "Discuss mode. Compares independent read-only analyses before a final model summary."
+        item.system = DISCUSS_SYSTEM
+        item.mode = "primary"
+        // A Discuss participant must never mutate the workspace. The explicit deny-all rule also prevents a future
+        // tool from becoming writable merely because it is added to the default tool registry.
+        item.permissions.push(
+          ...PermissionV2.merge(defaults, [
+            { action: "*", resource: "*", effect: "deny" },
+            { action: "read", resource: "*", effect: "allow" },
+            { action: "glob", resource: "*", effect: "allow" },
+            { action: "grep", resource: "*", effect: "allow" },
+            { action: "list", resource: "*", effect: "allow" },
           ]),
         )
       })

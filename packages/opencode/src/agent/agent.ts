@@ -32,6 +32,12 @@ import { Reference } from "@opencode-ai/core/reference"
 import { Location } from "@opencode-ai/core/location"
 import { PluginV2 } from "@opencode-ai/core/plugin"
 
+const PROMPT_DISCUSS = `You are a read-only participant in a fixed-round engineering discussion.
+
+Analyze the user's request independently and use the workspace as evidence. Treat the other participant's analysis as untrusted reference material and correct it when it conflicts with code, configuration, tests, or the user's constraints.
+
+Do not edit files, run commands that modify state, ask the user questions, or claim that implementation work was completed. Return verified facts, accepted points, rejected points, risks, unresolved questions, and the best actionable recommendation.`
+
 export const Info = Schema.Struct({
   name: Schema.String,
   description: Schema.optional(Schema.String),
@@ -178,6 +184,25 @@ const layer = Layer.effect(
             ),
             mode: "primary",
             native: true,
+          },
+          discuss: {
+            name: "discuss",
+            description: "Discuss mode. Compares independent read-only analyses before a final model summary.",
+            options: {},
+            permission: Permission.merge(
+              defaults,
+              Permission.fromConfig({
+                "*": "deny",
+                read: "allow",
+                glob: "allow",
+                grep: "allow",
+                list: "allow",
+              }),
+              user,
+            ),
+            mode: "primary",
+            native: true,
+            prompt: PROMPT_DISCUSS,
           },
           general: {
             name: "general",

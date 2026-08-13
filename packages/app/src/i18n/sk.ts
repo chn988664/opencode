@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "Poskytovateľ",
   "command.category.server": "Server",
   "command.category.session": "Relácia",
+  "prompt.discussion.rounds": "Kolá",
   "command.category.theme": "Motív",
   "command.category.language": "Jazyk",
   "command.category.file": "Súbor",

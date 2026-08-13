@@ -17,6 +17,8 @@ import type {
   SessionsSwitchModelOutput,
   SessionsPromptInput,
   SessionsPromptOutput,
+  SessionsDiscussInput,
+  SessionsDiscussOutput,
   SessionsCompactInput,
   SessionsCompactOutput,
   SessionsWaitInput,
@@ -311,6 +313,7 @@ export function make(options: ClientOptions) {
             path: `/api/session`,
             body: {
               id: input?.["id"],
+              parentID: input?.["parentID"],
               agent: input?.["agent"],
               model: input?.["model"],
               location: input?.["location"],
@@ -379,6 +382,24 @@ export function make(options: ClientOptions) {
           },
           requestOptions,
         ).then((value) => value.data),
+      discuss: (input: SessionsDiscussInput, requestOptions?: RequestOptions) =>
+        request<SessionsDiscussOutput>(
+          {
+            method: "POST",
+            path: `/api/session/${encodeURIComponent(input.sessionID)}/discuss`,
+            body: {
+              id: input["id"],
+              prompt: input["prompt"],
+              rounds: input["rounds"],
+              model: input["model"],
+              finalModel: input["finalModel"],
+            },
+            successStatus: 204,
+            declaredStatuses: [409, 400, 404, 500, 401],
+            empty: true,
+          },
+          requestOptions,
+        ),
       compact: (input: SessionsCompactInput, requestOptions?: RequestOptions) =>
         request<SessionsCompactOutput>(
           {

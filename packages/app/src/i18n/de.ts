@@ -9,6 +9,7 @@ export const dict = {
   "command.category.provider": "Anbieter",
   "command.category.server": "Server",
   "command.category.session": "Sitzung",
+  "prompt.discussion.rounds": "Runden",
   "command.category.theme": "Thema",
   "command.category.language": "Sprache",
   "command.category.file": "Datei",

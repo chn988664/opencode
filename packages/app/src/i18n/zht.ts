@@ -107,6 +107,7 @@ export const dict = {
   "command.category.provider": "提供者",
   "command.category.server": "伺服器",
   "command.category.session": "工作階段",
+  "prompt.discussion.rounds": "輪次",
   "command.category.theme": "主題",
   "command.category.language": "語言",
   "command.category.file": "檔案",

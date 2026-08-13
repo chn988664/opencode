@@ -5,6 +5,7 @@ import { type Accessor, createMemo } from "solid-js"
 import type { PromptInputControls } from "@/components/prompt-input/contracts"
 import type { PromptProjectControls } from "@/components/prompt-project-selector"
 import { useDirectoryPicker } from "@/components/directory-picker"
+import { useDiscussion } from "@/context/discussion"
 import { useGlobal } from "@/context/global"
 import { useLayout } from "@/context/layout"
 import { useLocal, type ModelSelection } from "@/context/local"
@@ -25,6 +26,7 @@ export function createPromptInputController(input: {
 }) {
   const layout = useLayout()
   const local = useLocal()
+  const discussion = useDiscussion()
   const sdk = useSDK()
   const sync = useSync()
   const providers = useProviders(() => sdk().directory)
@@ -51,6 +53,7 @@ export function createPromptInputController(input: {
           providersQuery.isLoading ||
           globalProvidersQuery.isLoading,
       },
+      discussion,
       session: {
         id: input.sessionID(),
         tabs: layout.tabs(input.sessionKey),

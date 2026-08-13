@@ -101,6 +101,7 @@ export const dict = {
   "command.category.provider": "Þjónustuveita",
   "command.category.server": "Netþjónn",
   "command.category.session": "Seta",
+  "prompt.discussion.rounds": "Umferðir",
   "command.category.theme": "Þema",
   "command.category.language": "Tungumál",
   "command.category.file": "Skrá",

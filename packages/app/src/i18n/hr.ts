@@ -101,6 +101,7 @@ export const dict = {
   "command.category.provider": "Pružatelj usluga",
   "command.category.server": "Poslužitelj",
   "command.category.session": "Sesija",
+  "prompt.discussion.rounds": "Runde",
   "command.category.theme": "Tema",
   "command.category.language": "Jezik",
   "command.category.file": "Datoteka",

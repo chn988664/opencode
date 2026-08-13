@@ -109,6 +109,7 @@ export const dict = {
   "command.category.provider": "Sağlayıcı",
   "command.category.server": "Sunucu",
   "command.category.session": "Oturum",
+  "prompt.discussion.rounds": "Turlar",
   "command.category.theme": "Tema",
   "command.category.language": "Dil",
   "command.category.file": "Dosya",

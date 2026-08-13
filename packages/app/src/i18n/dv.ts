@@ -100,6 +100,7 @@ export const dict = {
   "command.category.provider": "ޕްރޮވައިޑަރެވެ",
   "command.category.server": "ސަރވަރ އެވެ",
   "command.category.session": "ސެޝަން",
+  "prompt.discussion.rounds": "ރައުންޑުތައް",
   "command.category.theme": "ތީމް",
   "command.category.language": "ބަސް",
   "command.category.file": "ފައިލް",

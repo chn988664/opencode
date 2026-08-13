@@ -97,6 +97,7 @@ export const dict = {
   "command.category.provider": "Veitari",
   "command.category.server": "Ambætari",
   "command.category.session": "Seta",
+  "prompt.discussion.rounds": "Umfør",
   "command.category.theme": "Tema",
   "command.category.language": "Mál",
   "command.category.file": "Skrá",

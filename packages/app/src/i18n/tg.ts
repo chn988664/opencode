@@ -98,6 +98,7 @@ export const dict = {
   "command.category.provider": "Таъминкунанда",
   "command.category.server": "Сервер",
   "command.category.session": "Сессия",
+  "prompt.discussion.rounds": "Даврҳо",
   "command.category.theme": "Мавзӯъ",
   "command.category.language": "Забон",
   "command.category.file": "Файл",

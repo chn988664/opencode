@@ -5,6 +5,7 @@ export const dict = {
   "command.category.provider": "공급자",
   "command.category.server": "서버",
   "command.category.session": "세션",
+  "prompt.discussion.rounds": "라운드",
   "command.category.theme": "테마",
   "command.category.language": "언어",
   "command.category.file": "파일",

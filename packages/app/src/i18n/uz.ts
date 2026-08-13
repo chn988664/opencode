@@ -99,6 +99,7 @@ export const dict = {
   "command.category.provider": "Provayder",
   "command.category.server": "Server",
   "command.category.session": "Sessiya",
+  "prompt.discussion.rounds": "Raundlar",
   "command.category.theme": "Mavzu",
   "command.category.language": "Til",
   "command.category.file": "Fayl",

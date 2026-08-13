@@ -114,6 +114,8 @@ const EXAMPLES = [
   "prompt.example.25",
 ] as const
 
+const DISCUSSION_ROUNDS = Array.from({ length: 10 }, (_, index) => String(index + 1))
+
 export const PromptInput: Component<PromptInputProps> = (props) => {
   const sdk = useSDK()
 
@@ -1227,6 +1229,7 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
       onAbort: props.onAbort,
       onSubmit: props.onSubmit,
       model: props.controls.model.selection,
+      discussion: props.controls.discussion,
     })
 
   const handleKeyDown = (event: KeyboardEvent) => {
@@ -1676,6 +1679,98 @@ export const PromptInput: Component<PromptInputProps> = (props) => {
                 </Show>
                 <Show when={!providersLoading()}>
                   <Show when={store.mode !== "shell"}>
+                    <Show when={props.controls.agents.current === "discuss" && props.controls.discussion}>
+                      {(discussion) => (
+                        <>
+                          <Select
+                            size="normal"
+                            options={DISCUSSION_ROUNDS}
+                            current={String(discussion().rounds())}
+                            onSelect={(value) => {
+                              discussion().setRounds(Number(value))
+                              restoreFocus()
+                            }}
+                            class="max-w-[48px] text-text-base"
+                            valueClass="truncate text-13-regular text-text-base"
+                            triggerStyle={control()}
+                            triggerProps={{
+                              "data-action": "prompt-discussion-rounds",
+                              "aria-label": language.t("prompt.discussion.rounds"),
+                            }}
+                            variant="ghost"
+                          />
+                          <div data-component="prompt-discussion-model-control">
+                            <Show
+                              when={props.controls.model.paid}
+                              fallback={
+                                <TooltipKeybind
+                                  placement="top"
+                                  gutter={4}
+                                  title={language.t("command.model.choose")}
+                                  keybind={command.keybind("model.choose")}
+                                >
+                                  <Button
+                                    data-action="prompt-discussion-model"
+                                    as="div"
+                                    variant="ghost"
+                                    size="normal"
+                                    class="min-w-0 max-w-[220px] text-13-regular text-text-base group"
+                                    style={control()}
+                                    onClick={() => {
+                                      void dialog.show(() => <DialogSelectModelUnpaid model={discussion().model} />)
+                                    }}
+                                  >
+                                    <Show when={discussion().model.current()?.provider?.id}>
+                                      <ProviderIcon
+                                        id={discussion().model.current()?.provider?.id ?? ""}
+                                        class="size-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity duration-150"
+                                      />
+                                    </Show>
+                                    <span class="truncate">
+                                      {discussion().model.current()?.name ?? language.t("dialog.model.select.title")}
+                                    </span>
+                                    <Icon name="chevron-down" size="small" class="shrink-0" />
+                                  </Button>
+                                </TooltipKeybind>
+                              }
+                            >
+                              <TooltipKeybind
+                                placement="top"
+                                gutter={4}
+                                title={language.t("command.model.choose")}
+                                keybind={command.keybind("model.choose")}
+                              >
+                                <ModelSelectorPopover
+                                  model={discussion().model}
+                                  trigger={(triggerProps) => (
+                                    <Button
+                                      {...triggerProps}
+                                      variant="ghost"
+                                      size="normal"
+                                      style={control()}
+                                      class="min-w-0 max-w-[220px] text-13-regular text-text-base group"
+                                      data-action="prompt-discussion-model"
+                                    >
+                                      <Show when={discussion().model.current()?.provider?.id}>
+                                        <ProviderIcon
+                                          id={discussion().model.current()?.provider?.id ?? ""}
+                                          class="size-4 shrink-0 opacity-40 group-hover:opacity-100 transition-opacity duration-150"
+                                        />
+                                      </Show>
+                                      <span class="truncate">
+                                        {discussion().model.current()?.name ?? language.t("dialog.model.select.title")}
+                                      </span>
+                                      <Icon name="chevron-down" size="small" class="shrink-0" />
+                                    </Button>
+                                  )}
+                                  onClose={restoreFocus}
+                                />
+                              </TooltipKeybind>
+                            </Show>
+                          </div>
+                        </>
+                      )}
+                    </Show>
                     <div
                       data-component="prompt-model-control"
                       classList={{ "animate-in fade-in duration-300": providersShouldFadeIn() }}

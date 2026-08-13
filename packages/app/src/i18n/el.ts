@@ -98,6 +98,7 @@ export const dict = {
   "command.category.provider": "Πάροχος",
   "command.category.server": "Διακομιστής",
   "command.category.session": "Συνεδρία",
+  "prompt.discussion.rounds": "Γύροι",
   "command.category.theme": "Θέμα",
   "command.category.language": "Γλώσσα",
   "command.category.file": "Αρχείο",
