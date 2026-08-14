@@ -73,7 +73,7 @@ test("keeps a hidden prod launcher for old Linux pins", async () => {
   expect(desktop).toContain("NoDisplay=true")
 })
 
-for (const channel of ["dev", "compare"] as const) {
+for (const channel of ["dev"] as const) {
   test(`bundles the V2 CLI outside the ${channel} app archive`, async () => {
     const previous = process.env.OPENCODE_CHANNEL
     process.env.OPENCODE_CHANNEL = channel
@@ -91,7 +91,7 @@ for (const channel of ["dev", "compare"] as const) {
   })
 }
 
-for (const channel of ["beta", "prod"] as const) {
+for (const channel of ["beta", "prod", "compare"] as const) {
   test(`does not bundle the CLI in ${channel} builds`, async () => {
     const previous = process.env.OPENCODE_CHANNEL
     process.env.OPENCODE_CHANNEL = channel

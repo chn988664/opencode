@@ -24,6 +24,7 @@ import { HttpApiBuilder, HttpApiError, HttpApiSchema } from "effect/unstable/htt
 import { InstanceHttpApi } from "../api"
 import {
   CommandPayload,
+  DiscussPayload,
   DiffQuery,
   ForkPayload,
   InitPayload,
@@ -288,7 +289,9 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
         },
         auto: ctx.payload.auto ?? false,
       })
-      yield* promptSvc.loop({ sessionID: ctx.params.sessionID })
+      yield* promptSvc
+        .loop({ sessionID: ctx.params.sessionID })
+        .pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
       return true
     })
 
@@ -325,6 +328,22 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
         ),
         Effect.forkIn(scope, { startImmediately: true }),
       )
+      return HttpApiSchema.NoContent.make()
+    })
+
+    const discuss = Effect.fn("SessionHttpApi.discuss")(function* (ctx: {
+      params: { sessionID: SessionID }
+      payload: typeof DiscussPayload.Type
+    }) {
+      yield* requireSession(ctx.params.sessionID)
+      yield* promptSvc
+        .discuss({ ...ctx.payload, sessionID: ctx.params.sessionID })
+        .pipe(
+          Effect.mapError((error) =>
+            error._tag === "SessionBusyError" ? error : new HttpApiError.BadRequest({}),
+          ),
+          SessionError.mapBusy,
+        )
       return HttpApiSchema.NoContent.make()
     })
 
@@ -430,6 +449,7 @@ export const sessionHandlers = HttpApiBuilder.group(InstanceHttpApi, "session", 
       .handle("summarize", summarize)
       .handle("prompt", prompt)
       .handle("promptAsync", promptAsync)
+      .handle("discuss", discuss)
       .handle("command", command)
       .handle("shell", shell)
       .handle("revert", revert)

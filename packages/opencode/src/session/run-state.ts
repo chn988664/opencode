@@ -7,6 +7,7 @@ import { Effect, Latch, Layer, Scope, Context } from "effect"
 import { Session } from "./session"
 import { SessionID } from "./schema"
 import { SessionStatus } from "./status"
+import { Image } from "@/image/image"
 
 export interface Interface {
   readonly assertNotBusy: (sessionID: SessionID) => Effect.Effect<void, Session.BusyError>
@@ -15,7 +16,13 @@ export interface Interface {
     sessionID: SessionID,
     onInterrupt: Effect.Effect<SessionV1.WithParts>,
     work: Effect.Effect<SessionV1.WithParts>,
-  ) => Effect.Effect<SessionV1.WithParts>
+  ) => Effect.Effect<SessionV1.WithParts, Image.Error>
+  readonly start: (
+    sessionID: SessionID,
+    onInterrupt: Effect.Effect<SessionV1.WithParts>,
+    work: Effect.Effect<SessionV1.WithParts, Image.Error>,
+    before?: Effect.Effect<void, Image.Error>,
+  ) => Effect.Effect<SessionV1.WithParts, Image.Error | Session.BusyError>
   readonly startShell: (
     sessionID: SessionID,
     onInterrupt: Effect.Effect<SessionV1.WithParts>,
@@ -35,7 +42,10 @@ const layer = Layer.effect(
     const state = yield* InstanceState.make(
       Effect.fn("SessionRunState.state")(function* () {
         const scope = yield* Scope.Scope
-        const runners = new Map<SessionID, Runner.Runner<SessionV1.WithParts>>()
+        // A discussion admits the original prompt while holding the same
+        // session runner, so attachment-normalization failures remain typed
+        // exactly like an ordinary V1 prompt instead of becoming defects.
+        const runners = new Map<SessionID, Runner.Runner<SessionV1.WithParts, Image.Error>>()
         yield* Effect.addFinalizer(
           Effect.fnUntraced(function* () {
             yield* Effect.forEach(runners.values(), (runner) => runner.cancel, {
@@ -56,7 +66,7 @@ const layer = Layer.effect(
       const data = yield* InstanceState.get(state)
       const existing = data.runners.get(sessionID)
       if (existing) return existing
-      const next = Runner.make<SessionV1.WithParts>(data.scope, {
+      const next = Runner.make<SessionV1.WithParts, Image.Error>(data.scope, {
         onIdle: Effect.gen(function* () {
           data.runners.delete(sessionID)
           yield* status.set(sessionID, { type: "idle" })
@@ -93,18 +103,41 @@ const layer = Layer.effect(
       return yield* (yield* runner(sessionID, onInterrupt)).ensureRunning(work)
     })
 
+    const start = Effect.fn("SessionRunState.start")(function* (
+      sessionID: SessionID,
+      onInterrupt: Effect.Effect<SessionV1.WithParts>,
+      work: Effect.Effect<SessionV1.WithParts, Image.Error>,
+      before?: Effect.Effect<void, Image.Error>,
+    ) {
+      // Discussions are complete workflows rather than prompt steers. Reserve
+      // the session runner so duplicate submissions cannot be acknowledged
+      // while their work is silently coalesced into an existing run.
+      return yield* (yield* runner(sessionID, onInterrupt))
+        .start(work, before)
+        .pipe(Effect.catchTag("RunnerBusy", () => Effect.fail(busyError(sessionID))))
+    })
+
     const startShell = Effect.fn("SessionRunState.startShell")(function* (
       sessionID: SessionID,
       onInterrupt: Effect.Effect<SessionV1.WithParts>,
       work: Effect.Effect<SessionV1.WithParts>,
       ready?: Latch.Latch,
     ) {
-      return yield* (yield* runner(sessionID, onInterrupt))
-        .startShell(work, ready)
-        .pipe(Effect.catchTag("RunnerBusy", () => Effect.fail(busyError(sessionID))))
+      return yield* (yield* runner(sessionID, onInterrupt)).startShell(work, ready).pipe(
+        Effect.catchTag("RunnerBusy", () => Effect.fail(busyError(sessionID))),
+        // A shell can only start from Idle, and its own work has no Image
+        // failure channel. These branches are impossible but are eliminated
+        // explicitly because the shared runner also hosts Discuss workflows.
+        Effect.catchTags({
+          ImageResizerUnavailableError: Effect.die,
+          ImageInvalidDataUrlError: Effect.die,
+          ImageDecodeError: Effect.die,
+          ImageSizeError: Effect.die,
+        }),
+      )
     })
 
-    return Service.of({ assertNotBusy, cancel, ensureRunning, startShell })
+    return Service.of({ assertNotBusy, cancel, ensureRunning, start, startShell })
   }),
 )
 

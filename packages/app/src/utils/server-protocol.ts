@@ -27,8 +27,8 @@ export async function detectServerProtocol(
 ): Promise<ServerProtocol> {
   const current = await probe(server, fetch, "/api/health").catch(() => undefined)
   // The current server intentionally exposes the legacy health route during migration. Require an
-  // explicit V2 marker before treating that hybrid response as V1, otherwise Discuss is rejected by
-  // the compatibility adapter even though the V2 endpoint is available.
+  // explicit V2 marker before selecting the V2 adapters; hybrid servers otherwise keep the stable
+  // V1 session and tool runtime, including its native Discuss endpoint.
   if (current && "protocol" in current && current.protocol === "v2") return "v2"
   if (current && "pid" in current && typeof current.pid === "number") return "v2"
 

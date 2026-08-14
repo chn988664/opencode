@@ -360,6 +360,46 @@ describe("prompt submit worktree selection", () => {
     expect(calls).toEqual(["discuss", "sync:session-1:true"])
   })
 
+  test("submits V1 discussion parts without forcing a V2 projection refresh", async () => {
+    const calls: string[] = []
+    let submitted: { legacyParts?: Array<{ type: string; text?: string }> } | undefined
+    const result = await sendFollowupDraft({
+      api: {
+        discuss: async (input: { legacyParts?: Array<{ type: string; text?: string }> }) => {
+          submitted = input
+          calls.push("discuss")
+        },
+      } as never,
+      serverSync: { session: { set: () => undefined } } as never,
+      sync: {
+        session: {
+          optimistic: { add: () => undefined, remove: () => undefined },
+          sync: async () => {
+            calls.push("sync")
+          },
+        },
+      } as never,
+      draft: {
+        sessionID: "session-1",
+        sessionDirectory: "/repo/main",
+        prompt: [{ type: "text", content: "Discuss test", start: 0, end: 12 }],
+        context: [],
+        agent: "discuss",
+        sessionAgent: "discuss",
+        model: { providerID: "provider", modelID: "final-model" },
+        discussion: {
+          rounds: 1,
+          model: { providerID: "provider", modelID: "discussion-model" },
+        },
+      },
+      protocol: Promise.resolve("v1"),
+    })
+
+    expect(result).toBe(true)
+    expect(calls).toEqual(["discuss"])
+    expect(submitted?.legacyParts?.some((part) => part.type === "text" && part.text === "Discuss test")).toBe(true)
+  })
+
   test("reads the latest worktree accessor value per submit", async () => {
     const submit = createPromptSubmit({
       prompt,

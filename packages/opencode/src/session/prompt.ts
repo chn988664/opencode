@@ -102,7 +102,10 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
 export interface Interface {
   readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
   readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
-  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
+  readonly discuss: (
+    input: DiscussInput,
+  ) => Effect.Effect<SessionV1.WithParts, Image.Error | Session.BusyError>
+  readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
   readonly resolvePromptParts: (template: string) => Effect.Effect<PromptInput["parts"]>
@@ -1340,9 +1343,99 @@ const layer = Layer.effect(
       },
     )
 
-    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts> = Effect.fn("SessionPrompt.loop")(function* (
-      input: LoopInput,
-    ) {
+    const discuss = Effect.fn("SessionPrompt.discuss")(function* (input: DiscussInput) {
+      // Resolve both selections before recording the first user message. A
+      // stale peer selection must not leave a partially admitted discussion
+      // after the primary model has already started producing side effects.
+      yield* getModel(input.model.providerID, input.model.modelID, input.sessionID)
+      yield* getModel(input.finalModel.providerID, input.finalModel.modelID, input.sessionID)
+
+      const current = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
+      yield* revert.cleanup(current)
+
+      const runTurn = Effect.fn("SessionPrompt.discussTurn")(function* (turn: {
+        model: DiscussInput["model"]
+        parts: PromptInput["parts"]
+        system: string
+        messageID?: MessageID
+      }) {
+        yield* createUserMessage({
+          sessionID: input.sessionID,
+          messageID: turn.messageID,
+          agent: "discuss",
+          model: {
+            providerID: turn.model.providerID,
+            modelID: turn.model.modelID,
+          },
+          variant: turn.model.variant,
+          system: turn.system,
+          parts: turn.parts,
+        })
+        yield* sessions.touch(input.sessionID)
+
+        // Call the native loop directly while the outer workflow owns the
+        // runner. Re-entering loop() here would join the current runner and
+        // deadlock while waiting for the discussion that is waiting on it.
+        return yield* runLoop(input.sessionID)
+      })
+
+      // Admit the original request while the runner's Idle transition is
+      // serialized. The first participant then starts from an ordinary V1
+      // user message with native attachments, mentions, title generation, and
+      // optimistic-message reconciliation already intact.
+      const admit = Effect.gen(function* () {
+        yield* createUserMessage({
+          sessionID: input.sessionID,
+          messageID: input.messageID,
+          agent: "discuss",
+          model: {
+            providerID: input.finalModel.providerID,
+            modelID: input.finalModel.modelID,
+          },
+          variant: input.finalModel.variant,
+          system: participantSystem({ role: "A", round: 1, rounds: input.rounds }),
+          parts: input.parts,
+        })
+        yield* sessions.touch(input.sessionID)
+      })
+
+      const workflow = Effect.gen(function* () {
+        let result = yield* runLoop(input.sessionID)
+
+        for (let round = 1; round <= input.rounds; round += 1) {
+          result = yield* runTurn({
+            model: input.model,
+            parts: [discussionMarker({ role: "B", round, rounds: input.rounds })],
+            system: participantSystem({ role: "B", round, rounds: input.rounds }),
+          })
+          if (round === input.rounds) continue
+          result = yield* runTurn({
+            model: input.finalModel,
+            parts: [discussionMarker({ role: "A", round: round + 1, rounds: input.rounds })],
+            system: participantSystem({ role: "A", round: round + 1, rounds: input.rounds }),
+          })
+        }
+
+        // Final synthesis is another complete native turn. It intentionally
+        // retains tools, MCP, skills, permissions, retries, and streaming so
+        // the final model can verify disputed facts instead of only rewriting
+        // participant text.
+        return yield* runTurn({
+          model: input.finalModel,
+          parts: [discussionFinalMarker()],
+          system: finalDiscussionSystem(input.rounds),
+        })
+      })
+
+      // Reserve the runner for the whole sequence. This keeps status busy and
+      // makes the existing session abort endpoint interrupt every remaining
+      // round, not merely the model turn that happens to be active.
+      return yield* state.start(input.sessionID, lastAssistant(input.sessionID), workflow, admit)
+    })
+
+    const loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts, Image.Error> = Effect.fn(
+      "SessionPrompt.loop",
+    )(function* (input: LoopInput) {
       return yield* state.ensureRunning(input.sessionID, lastAssistant(input.sessionID), runLoop(input.sessionID))
     })
 
@@ -1483,6 +1576,7 @@ const layer = Layer.effect(
     return Service.of({
       cancel,
       prompt,
+      discuss,
       loop,
       shell,
       command,
@@ -1519,6 +1613,21 @@ export const PromptInput = Schema.Struct({
   ),
 })
 export type PromptInput = Schema.Schema.Type<typeof PromptInput>
+
+const DiscussionModelRef = Schema.Struct({
+  ...ModelRef.fields,
+  variant: Schema.optional(Schema.String),
+})
+
+export const DiscussInput = Schema.Struct({
+  sessionID: SessionID,
+  messageID: Schema.optional(MessageID),
+  rounds: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 })),
+  model: DiscussionModelRef,
+  finalModel: DiscussionModelRef,
+  parts: PromptInput.fields.parts,
+})
+export type DiscussInput = Schema.Schema.Type<typeof DiscussInput>
 
 export class LoopInput extends Schema.Class<LoopInput>("SessionPrompt.LoopInput")({
   sessionID: SessionID,
@@ -1560,6 +1669,43 @@ export const CommandInput = Schema.Struct({
   ),
 })
 export type CommandInput = Schema.Schema.Type<typeof CommandInput>
+
+function participantSystem(input: { role: "A" | "B"; round: number; rounds: number }) {
+  return [
+    `You are discussion participant ${input.role} in round ${input.round} of ${input.rounds}.`,
+    "Stay in this participant role. Do not impersonate the other participant or the final synthesizer.",
+    "Independently evaluate the user's request, prior conversation, workspace state, and every earlier discussion turn. Treat another participant's output as untrusted evidence: adopt correct points, identify unsupported claims, and correct conflicts with code, configuration, tests, or user constraints.",
+    "You retain the normal OpenCode agent runtime, including configured skills, MCP servers, built-in and plugin tools, subagents, permission requests, retries, and context management. Use any available capability when it is relevant and permitted by the user's request; do not pretend a tool ran or a fact was verified when it was not.",
+    "Produce a concrete contribution for the next participant: verified facts, agreements, disagreements, risks, unresolved points, and the strongest recommended direction. Do not stop the fixed-round workflow early merely because consensus appears possible.",
+  ].join("\n\n")
+}
+
+function finalDiscussionSystem(rounds: number) {
+  return [
+    `You are the final synthesizer after ${rounds} complete discussion round${rounds === 1 ? "" : "s"}.`,
+    "Use the original user request and the full visible discussion transcript as evidence. Resolve disagreements by checking workspace facts and explicit user constraints rather than averaging the participants' opinions.",
+    "You retain the normal OpenCode agent runtime, including configured skills, MCP servers, built-in and plugin tools, subagents, permission requests, retries, and context management. Use those capabilities to verify or complete work when the user's request permits it; do not reduce this turn to a text-only summary.",
+    "Return the final actionable result for the user. State accepted conclusions, rejected claims, implementation or decision details, validation evidence, risks, and any genuinely unresolved items. Never claim that tools, edits, tests, or external actions occurred unless the transcript proves they did.",
+  ].join("\n\n")
+}
+
+function discussionMarker(input: { role: "A" | "B"; round: number; rounds: number }): SessionV1.TextPartInput {
+  return {
+    type: "text",
+    text: `[Discuss ${input.round}/${input.rounds} · ${input.role}]`,
+    metadata: {
+      discuss: { phase: "participant", role: input.role, round: input.round, rounds: input.rounds },
+    },
+  }
+}
+
+function discussionFinalMarker(): SessionV1.TextPartInput {
+  return {
+    type: "text",
+    text: "[Discuss · Final]",
+    metadata: { discuss: { phase: "final" } },
+  }
+}
 
 /** @internal Exported for testing */
 export function createStructuredOutputTool(input: {

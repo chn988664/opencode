@@ -28,7 +28,6 @@ export function createPromptInputController(input: {
   const local = useLocal()
   const discussion = useDiscussion()
   const sdk = useSDK()
-  const serverSDK = useServerSDK()
   const sync = useSync()
   const providers = useProviders(() => sdk().directory)
   const view = layout.view(input.sessionKey)
@@ -40,12 +39,7 @@ export function createPromptInputController(input: {
     return {
       agents: {
         available: sync().data.agent,
-        // V1 has no Discuss endpoint. Keep its legacy agent controls intact while preventing a client-side
-        // selection that can only fail later in the compatibility adapter.
-        options: local
-          .agent.list()
-          .filter((agent) => serverSDK().protocolKind() !== "v1" || agent.name !== "discuss")
-          .map((agent) => agent.name),
+        options: local.agent.list().map((agent) => agent.name),
         current: local.agent.current()?.name ?? "",
         loading: agentsQuery.isLoading,
         visible: local.agent.visible(),

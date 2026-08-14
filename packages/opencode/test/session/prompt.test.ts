@@ -72,6 +72,11 @@ const ref = {
   modelID: ModelV2.ID.make("test-model"),
 }
 
+const peerRef = {
+  providerID: ProviderV2.ID.make("test"),
+  modelID: ModelV2.ID.make("peer-model"),
+}
+
 function withSh<A, E, R>(fx: () => Effect.Effect<A, E, R>) {
   return Effect.acquireUseRelease(
     Effect.sync(() => {
@@ -269,6 +274,18 @@ const cfg = {
         "test-model": {
           id: "test-model",
           name: "Test Model",
+          attachment: false,
+          reasoning: false,
+          temperature: false,
+          tool_call: true,
+          release_date: "2025-01-01",
+          limit: { context: 100000, output: 10000 },
+          cost: { input: 0, output: 0 },
+          options: {},
+        },
+        "peer-model": {
+          id: "peer-model",
+          name: "Peer Model",
           attachment: false,
           reasoning: false,
           temperature: false,
@@ -2240,6 +2257,170 @@ it.instance("does not loop empty assistant turns for a simple reply", () =>
     const msgs = yield* sessions.messages({ sessionID: session.id })
     expect(msgs.filter((msg) => msg.info.role === "assistant")).toHaveLength(1)
     expect(yield* llm.calls).toBe(1)
+  }),
+)
+
+it.instance("discuss runs every role through the native V1 prompt runtime", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({ title: "Discuss runtime" })
+
+    yield* llm.push(
+      reply().text("primary round one").stop(),
+      reply().text("peer round one").stop(),
+      reply().text("primary round two").stop(),
+      reply().text("peer round two").stop(),
+      reply().text("final synthesis").stop(),
+    )
+
+    const result = yield* prompt.discuss({
+      sessionID: session.id,
+      rounds: 2,
+      model: peerRef,
+      finalModel: ref,
+      parts: [{ type: "text", text: "Compare the two designs" }],
+    })
+
+    expect(result.parts.some((part) => part.type === "text" && part.text === "final synthesis")).toBe(true)
+
+    const messages = yield* sessions.messages({ sessionID: session.id })
+    const users = messages.filter((message) => message.info.role === "user")
+    const assistants = messages.filter((message) => message.info.role === "assistant")
+    expect(users).toHaveLength(5)
+    expect(assistants).toHaveLength(5)
+    expect(
+      users.map((message) => message.parts.find((part) => part.type === "text")?.text),
+    ).toEqual([
+      "Compare the two designs",
+      "[Discuss 1/2 · B]",
+      "[Discuss 2/2 · A]",
+      "[Discuss 2/2 · B]",
+      "[Discuss · Final]",
+    ])
+    expect(
+      assistants.map((message) => (message.info.role === "assistant" ? message.info.modelID : undefined)),
+    ).toEqual([ref.modelID, peerRef.modelID, ref.modelID, peerRef.modelID, ref.modelID])
+
+    const hits = (yield* llm.hits).filter((hit) => {
+      const body = JSON.stringify(hit.body)
+      return body.includes("discussion participant") || body.includes("final synthesizer")
+    })
+    expect(hits).toHaveLength(5)
+    expect(hits.map((hit) => hit.body.model)).toEqual([
+      ref.modelID,
+      peerRef.modelID,
+      ref.modelID,
+      peerRef.modelID,
+      ref.modelID,
+    ])
+
+    // Every role receives the canonical Build-equivalent tool surface. This
+    // proves Discuss does not take a text-only shortcut around skills, file
+    // mutation, shell execution, or subagents.
+    for (const hit of hits) {
+      const tools = Array.isArray(hit.body.tools) ? hit.body.tools : []
+      const names = tools.flatMap((tool) => {
+        if (!tool || typeof tool !== "object" || !("function" in tool)) return []
+        const fn = tool.function
+        if (!fn || typeof fn !== "object" || !("name" in fn) || typeof fn.name !== "string") return []
+        return [fn.name]
+      })
+      expect(names).toContain("read")
+      expect(names).toContain("edit")
+      expect(names).toContain("write")
+      expect(names).toContain("bash")
+      expect(names).toContain("skill")
+      expect(names).toContain("task")
+    }
+  }),
+)
+
+it.instance("cancelling discuss stops every remaining participant and final turn", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const status = yield* SessionStatus.Service
+    const session = yield* sessions.create({ title: "Discuss cancel" })
+
+    yield* llm.push(
+      reply().text("primary round one").stop(),
+      reply().hang(),
+      reply().text("must not run primary round two").stop(),
+      reply().text("must not run peer round two").stop(),
+      reply().text("must not run final synthesis").stop(),
+    )
+
+    const fiber = yield* prompt
+      .discuss({
+        sessionID: session.id,
+        rounds: 2,
+        model: peerRef,
+        finalModel: ref,
+        parts: [{ type: "text", text: "Cancel this discussion" }],
+      })
+      .pipe(Effect.forkChild)
+
+    yield* llm.wait(2)
+    yield* waitForBusy(session.id)
+    yield* prompt.cancel(session.id)
+
+    expect(Exit.isSuccess(yield* Fiber.await(fiber))).toBe(true)
+    expect((yield* status.get(session.id)).type).toBe("idle")
+    expect(yield* llm.calls).toBe(2)
+
+    const messages = yield* sessions.messages({ sessionID: session.id })
+    const users = messages.filter((message) => message.info.role === "user")
+    expect(users.map((message) => message.parts.find((part) => part.type === "text")?.text)).toEqual([
+      "Cancel this discussion",
+      "[Discuss 1/2 · B]",
+    ])
+    expect(messages.filter((message) => message.info.role === "assistant")).toHaveLength(2)
+  }),
+)
+
+it.instance("a duplicate discuss request is rejected before admitting another user message", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const session = yield* sessions.create({ title: "Discuss duplicate" })
+
+    yield* llm.push(reply().text("primary round one").stop(), reply().hang())
+    const running = yield* prompt
+      .discuss({
+        sessionID: session.id,
+        rounds: 2,
+        model: peerRef,
+        finalModel: ref,
+        parts: [{ type: "text", text: "Original discussion" }],
+      })
+      .pipe(Effect.forkChild)
+
+    yield* llm.wait(2)
+    const duplicate = yield* prompt
+      .discuss({
+        sessionID: session.id,
+        rounds: 1,
+        model: peerRef,
+        finalModel: ref,
+        parts: [{ type: "text", text: "Must not be admitted" }],
+      })
+      .pipe(Effect.exit)
+
+    expect(Exit.isFailure(duplicate)).toBe(true)
+    if (Exit.isFailure(duplicate)) expect(Cause.squash(duplicate.cause)).toBeInstanceOf(Session.BusyError)
+    const messages = yield* sessions.messages({ sessionID: session.id })
+    expect(
+      messages.some((message) =>
+        message.parts.some((part) => part.type === "text" && part.text === "Must not be admitted"),
+      ),
+    ).toBe(false)
+
+    yield* prompt.cancel(session.id)
+    expect(Exit.isSuccess(yield* Fiber.await(running))).toBe(true)
   }),
 )
 

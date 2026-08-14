@@ -4,6 +4,7 @@ export interface Runner<A, E = never> {
   readonly state: State<A, E>
   readonly busy: boolean
   readonly ensureRunning: (work: Effect.Effect<A, E>) => Effect.Effect<A, E>
+  readonly start: (work: Effect.Effect<A, E>, before?: Effect.Effect<void, E>) => Effect.Effect<A, E | Busy>
   readonly startShell: (work: Effect.Effect<A, E>, ready?: Latch.Latch) => Effect.Effect<A, E | Busy>
   readonly cancel: Effect.Effect<void>
 }
@@ -137,6 +138,30 @@ export const make = <A, E = never>(
       }),
     ).pipe(Effect.flatten)
 
+  // Long-lived workflows such as fixed-round discussions must reserve the
+  // runner atomically. Unlike ensureRunning, a second caller must fail instead
+  // of silently joining the first run and discarding its own workflow.
+  const start = (work: Effect.Effect<A, E>, before?: Effect.Effect<void, E>): Effect.Effect<A, E | Busy> =>
+    SynchronizedRef.modifyEffect(
+      ref,
+      Effect.fnUntraced(function* (st) {
+        if (st._tag !== "Idle") {
+          const reject: Effect.Effect<A, E | Busy> = Effect.fail(new Busy())
+          return [reject, st] as const
+        }
+        // Admission runs while the Idle check is still serialized. This lets
+        // callers persist durable input exactly once before Busy is visible,
+        // closing the gap where an immediate cancellation could observe an
+        // active workflow with no admitted input.
+        if (before) yield* before.pipe(Effect.tapError(() => idle))
+        yield* onBusy
+        const done = yield* Deferred.make<A, E | Cancelled>()
+        const run = yield* startRun(work, done)
+        const result: Effect.Effect<A, E | Busy> = awaitDone(done)
+        return [result, { _tag: "Running", run }] as const
+      }),
+    ).pipe(Effect.flatten)
+
   const startShell = (work: Effect.Effect<A, E>, ready?: Latch.Latch): Effect.Effect<A, E | Busy> =>
     SynchronizedRef.modifyEffect(
       ref,
@@ -209,6 +234,7 @@ export const make = <A, E = never>(
       return state()._tag !== "Idle"
     },
     ensureRunning,
+    start,
     startShell,
     cancel,
   }

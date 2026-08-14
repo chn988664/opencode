@@ -113,6 +113,60 @@ describe("Runner", () => {
     }),
   )
 
+  it.live(
+    "start reserves the runner and rejects a second workflow",
+    Effect.gen(function* () {
+      const s = yield* Scope.Scope
+      const runner = Runner.make<string>(s)
+      const gate = yield* Deferred.make<void>()
+      const started = yield* Deferred.make<void>()
+      const ran = yield* Ref.make<string[]>([])
+      const first = yield* runner
+        .start(
+          Effect.gen(function* () {
+            yield* Ref.update(ran, (items) => [...items, "first"])
+            yield* Deferred.succeed(started, undefined)
+            yield* Deferred.await(gate)
+            return "first-result"
+          }),
+          Ref.update(ran, (items) => [...items, "first-admission"]),
+        )
+        .pipe(Effect.forkChild)
+
+      // Runner state is reserved before the child fiber is scheduled. Wait
+      // for the work itself so this assertion tests exclusivity, not scheduler
+      // timing.
+      yield* Deferred.await(started)
+      const second = yield* runner
+        .start(
+          Ref.update(ran, (items) => [...items, "second"]).pipe(Effect.as("second-result")),
+          Ref.update(ran, (items) => [...items, "second-admission"]),
+        )
+        .pipe(Effect.exit)
+
+      expect(Exit.isFailure(second)).toBe(true)
+      if (Exit.isFailure(second)) expect(Cause.pretty(second.cause)).toContain("RunnerBusy")
+      expect(yield* Ref.get(ran)).toEqual(["first-admission", "first"])
+
+      yield* Deferred.succeed(gate, undefined)
+      expect(yield* Fiber.join(first)).toBe("first-result")
+    }),
+  )
+
+  it.live(
+    "start leaves the runner idle when admission fails",
+    Effect.gen(function* () {
+      const s = yield* Scope.Scope
+      const runner = Runner.make<string, string>(s)
+      const exit = yield* runner.start(Effect.succeed("must not run"), Effect.fail("admission failed")).pipe(Effect.exit)
+
+      expect(Exit.isFailure(exit)).toBe(true)
+      if (Exit.isFailure(exit)) expect(Cause.pretty(exit.cause)).toContain("admission failed")
+      expect(runner.busy).toBe(false)
+      expect(yield* runner.ensureRunning(Effect.succeed("recovered"))).toBe("recovered")
+    }),
+  )
+
   // --- cancel semantics ---
 
   it.live(

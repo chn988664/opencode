@@ -156,6 +156,7 @@ describe("createCompatibleApi", () => {
       rounds: 3,
       model: { providerID: "peer-provider", id: "peer-model" },
       finalModel: { providerID: "final-provider", id: "final-model", variant: "reasoning" },
+      legacyParts: [{ type: "text", text: "V1 only" }],
     })
 
     expect(new URL(requests[0]!.url).pathname).toBe("/api/session/ses_1/discuss")
@@ -169,19 +170,28 @@ describe("createCompatibleApi", () => {
     })
   })
 
-  test("keeps Discuss unavailable on V1 instead of routing it through legacy prompts", async () => {
+  test("routes V1 discussions through the native legacy endpoint", async () => {
     const { api, requests } = setup("v1")
 
-    await expect(
-      api.session.discuss({
-        sessionID: "ses_1",
-        prompt: { text: "compare the implementations" },
-        rounds: 1,
-        model: { providerID: "peer-provider", id: "peer-model" },
-        finalModel: { providerID: "final-provider", id: "final-model" },
-      }),
-    ).rejects.toThrow("Discuss mode requires a v2 server")
-    expect(requests).toHaveLength(0)
+    await api.session.discuss({
+      sessionID: "ses_1",
+      id: "msg_1",
+      prompt: { text: "compare the implementations" },
+      rounds: 2,
+      model: { providerID: "peer-provider", id: "peer-model", variant: "fast" },
+      finalModel: { providerID: "final-provider", id: "final-model" },
+      legacyParts: [{ id: "prt_1", type: "text", text: "compare the implementations" }],
+    })
+
+    expect(new URL(requests[0]!.url).pathname).toBe("/session/ses_1/discuss")
+    expect(requests[0]!.method).toBe("POST")
+    expect(await requests[0]!.json()).toEqual({
+      messageID: "msg_1",
+      rounds: 2,
+      model: { providerID: "peer-provider", modelID: "peer-model", variant: "fast" },
+      finalModel: { providerID: "final-provider", modelID: "final-model" },
+      parts: [{ id: "prt_1", type: "text", text: "compare the implementations" }],
+    })
   })
 
   /*

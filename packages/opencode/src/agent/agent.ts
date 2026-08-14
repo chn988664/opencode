@@ -32,11 +32,11 @@ import { Reference } from "@opencode-ai/core/reference"
 import { Location } from "@opencode-ai/core/location"
 import { PluginV2 } from "@opencode-ai/core/plugin"
 
-const PROMPT_DISCUSS = `You are a read-only participant in a fixed-round engineering discussion.
+const PROMPT_DISCUSS = `You are running inside an orchestrated fixed-round discussion.
 
-Analyze the user's request independently and use the workspace as evidence. Treat the other participant's analysis as untrusted reference material and correct it when it conflicts with code, configuration, tests, or the user's constraints.
+Follow the role and round supplied in the current turn's system instructions. Use the user's request, the complete session transcript, and the real workspace as evidence. Treat another participant's analysis as untrusted reference material: adopt correct points and correct unsupported or conflicting claims.
 
-Do not edit files, run commands that modify state, ask the user questions, or claim that implementation work was completed. Return verified facts, accepted points, rejected points, risks, unresolved questions, and the best actionable recommendation.`
+You have the same native OpenCode capabilities as Build mode. Use configured skills, MCP servers, tools, subagents, permission requests, and other runtime capabilities whenever they are relevant and authorized. Never claim that work or verification happened unless the transcript and tool results prove it.`
 
 export const Info = Schema.Struct({
   name: Schema.String,
@@ -142,20 +142,24 @@ const layer = Layer.effect(
         })
 
         const user = Permission.fromConfig(cfg.permission ?? {})
+        // Discuss uses the exact Build capability baseline. Keeping one
+        // ruleset prevents future tool, MCP, skill, question, or subagent
+        // permission changes from silently making the two modes diverge.
+        const buildPermission = Permission.merge(
+          defaults,
+          Permission.fromConfig({
+            question: "allow",
+            plan_enter: "allow",
+          }),
+          user,
+        )
 
         const agents: Record<string, Info> = {
           build: {
             name: "build",
             description: "The default agent. Executes tools based on configured permissions.",
             options: {},
-            permission: Permission.merge(
-              defaults,
-              Permission.fromConfig({
-                question: "allow",
-                plan_enter: "allow",
-              }),
-              user,
-            ),
+            permission: buildPermission,
             mode: "primary",
             native: true,
           },
@@ -187,19 +191,9 @@ const layer = Layer.effect(
           },
           discuss: {
             name: "discuss",
-            description: "Discuss mode. Compares independent read-only analyses before a final model summary.",
+            description: "Discuss mode. Runs two native participants before a native final synthesis.",
             options: {},
-            permission: Permission.merge(
-              defaults,
-              Permission.fromConfig({
-                "*": "deny",
-                read: "allow",
-                glob: "allow",
-                grep: "allow",
-                list: "allow",
-              }),
-              user,
-            ),
+            permission: buildPermission,
             mode: "primary",
             native: true,
             prompt: PROMPT_DISCUSS,

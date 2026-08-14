@@ -198,8 +198,51 @@ function createV1Api(input: CompatibleInput): CompatibleApi {
       async interrupt(value: Parameters<ServerApi["session"]["interrupt"]>[0]) {
         await legacy().session.abort(value)
       },
-      async discuss(_value: SessionDiscussInput) {
-        throw new Error("Discuss mode requires a v2 server")
+      async discuss(value: SessionDiscussInput) {
+        await legacy().session.discuss(
+          {
+            sessionID: value.sessionID,
+            messageID: value.id,
+            rounds: value.rounds,
+            model: {
+              providerID: value.model.providerID,
+              modelID: value.model.id,
+              variant: value.model.variant,
+            },
+            finalModel: {
+              providerID: value.finalModel.providerID,
+              modelID: value.finalModel.id,
+              variant: value.finalModel.variant,
+            },
+            // Prompt submission supplies the canonical V1 parts. Retain this
+            // fallback for callers of the compatibility API that only know
+            // the protocol-neutral discussion shape.
+            parts: value.legacyParts ?? [
+              { type: "text", text: value.prompt.text },
+              ...(value.prompt.files ?? []).map((file) => ({
+                type: "file" as const,
+                mime: mime(file.uri),
+                url: file.uri,
+                filename: file.name,
+                source: file.source
+                  ? {
+                      type: "file" as const,
+                      text: { value: file.source.text, start: file.source.start, end: file.source.end },
+                      path: file.uri,
+                    }
+                  : undefined,
+              })),
+              ...(value.prompt.agents ?? []).map((agent) => ({
+                type: "agent" as const,
+                name: agent.name,
+                source: agent.source
+                  ? { value: agent.source.text, start: agent.source.start, end: agent.source.end }
+                  : undefined,
+              })),
+            ],
+          },
+          { throwOnError: true },
+        )
       },
       async prompt(value: SessionPromptInput & LegacyPrompt) {
         await legacy().session.promptAsync({

@@ -69,11 +69,7 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
 
     const id = createMemo(() => params.id || undefined)
     const list = createMemo(() =>
-      sync()
-        .data.agent.filter((item) => item.mode !== "subagent" && !item.hidden)
-        // V1 has no Discuss endpoint. Also remove a stale persisted Discuss selection from the effective agent list
-        // so an existing V1 session falls back to the native Build flow instead of reaching the compatibility error.
-        .filter((item) => serverSDK().protocolKind() !== "v1" || item.name !== "discuss"),
+      sync().data.agent.filter((item) => item.mode !== "subagent" && !item.hidden),
     )
     const agentsVisible = createMemo(() => settings.visibility.customAgents() || hasCustomAgent(list()))
     const connected = createMemo(() => new Set(providers.connected().map((item) => item.id)))

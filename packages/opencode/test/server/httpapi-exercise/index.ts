@@ -1516,6 +1516,36 @@ const scenarios: Scenario[] = [
       }),
     ),
   http.protected
+    .post("/session/{sessionID}/discuss", "session.discuss")
+    .preserveDatabase()
+    .withLlm()
+    .seeded((ctx) =>
+      Effect.gen(function* () {
+        const session = yield* ctx.session({ title: "V1 discuss session" })
+        yield* ctx.llmText("participant A")
+        yield* ctx.llmText("participant B")
+        yield* ctx.llmText("final synthesis")
+        return session
+      }),
+    )
+    .at((ctx) => ({
+      path: route("/session/{sessionID}/discuss", { sessionID: ctx.state.id }),
+      headers: ctx.headers(),
+      body: {
+        rounds: 1,
+        model: { providerID: "test", modelID: "test-model" },
+        finalModel: { providerID: "test", modelID: "test-model" },
+        parts: [{ type: "text", text: "compare these designs" }],
+      },
+    }))
+    .status(204, (ctx) =>
+      Effect.gen(function* () {
+        // One round consists of participant A, participant B, then the final
+        // synthesizer; all three must complete before the V1 endpoint returns.
+        yield* ctx.llmWait(3)
+      }),
+    ),
+  http.protected
     .post("/session/{sessionID}/command", "session.command")
     .preserveDatabase()
     .withLlm()
@@ -1763,6 +1793,7 @@ const llmScenarios = new Set([
   "session.init",
   "session.prompt",
   "session.prompt_async",
+  "session.discuss",
   "session.command",
   "session.summarize",
 ])

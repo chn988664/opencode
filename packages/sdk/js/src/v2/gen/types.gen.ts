@@ -10189,6 +10189,58 @@ export type SessionPromptAsyncResponses = {
 
 export type SessionPromptAsyncResponse = SessionPromptAsyncResponses[keyof SessionPromptAsyncResponses]
 
+export type SessionDiscussData = {
+  body?: {
+    messageID?: string
+    rounds: number
+    model: {
+      providerID: string
+      modelID: string
+      variant?: string
+    }
+    finalModel: {
+      providerID: string
+      modelID: string
+      variant?: string
+    }
+    parts: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
+  }
+  path: {
+    sessionID: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+  }
+  url: "/session/{sessionID}/discuss"
+}
+
+export type SessionDiscussErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * NotFoundError
+   */
+  404: NotFoundError
+  /**
+   * SessionBusyError
+   */
+  409: SessionBusyError
+}
+
+export type SessionDiscussError = SessionDiscussErrors[keyof SessionDiscussErrors]
+
+export type SessionDiscussResponses = {
+  /**
+   * Discussion completed
+   */
+  204: void
+}
+
+export type SessionDiscussResponse = SessionDiscussResponses[keyof SessionDiscussResponses]
+
 export type SessionCommandData = {
   body?: {
     messageID?: string

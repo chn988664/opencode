@@ -68,6 +68,7 @@ export const SummarizePayload = Schema.Struct({
   auto: Schema.optional(Schema.Boolean),
 })
 export const PromptPayload = Schema.Struct(Struct.omit(SessionPrompt.PromptInput.fields, ["sessionID"]))
+export const DiscussPayload = Schema.Struct(Struct.omit(SessionPrompt.DiscussInput.fields, ["sessionID"]))
 export const CommandPayload = Schema.Struct(Struct.omit(SessionPrompt.CommandInput.fields, ["sessionID"]))
 export const ShellPayload = Schema.Struct(Struct.omit(SessionPrompt.ShellInput.fields, ["sessionID"]))
 export const RevertPayload = Schema.Struct(Struct.omit(SessionRevert.RevertInput.fields, ["sessionID"]))
@@ -94,6 +95,7 @@ export const SessionPaths = {
   summarize: `${root}/:sessionID/summarize`,
   prompt: `${root}/:sessionID/message`,
   promptAsync: `${root}/:sessionID/prompt_async`,
+  discuss: `${root}/:sessionID/discuss`,
   command: `${root}/:sessionID/command`,
   shell: `${root}/:sessionID/shell`,
   revert: `${root}/:sessionID/revert`,
@@ -338,6 +340,20 @@ export const SessionApi = HttpApi.make("session")
             summary: "Send async message",
             description:
               "Create and send a new message to a session asynchronously, starting the session if needed and returning immediately.",
+          }),
+        ),
+        HttpApiEndpoint.post("discuss", SessionPaths.discuss, {
+          params: { sessionID: SessionID },
+          query: WorkspaceRoutingQuery,
+          payload: DiscussPayload,
+          success: described(HttpApiSchema.NoContent, "Discussion completed"),
+          error: [HttpApiError.BadRequest, ApiNotFoundError, SessionBusyError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "session.discuss",
+            summary: "Run fixed-round discussion",
+            description:
+              "Run two alternating native V1 model participants for a fixed number of rounds, then run a native final synthesis turn.",
           }),
         ),
         HttpApiEndpoint.post("command", SessionPaths.command, {

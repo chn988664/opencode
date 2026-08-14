@@ -1,4 +1,9 @@
-import { createOpencodeClient } from "@opencode-ai/sdk/v2/client"
+import {
+  createOpencodeClient,
+  type AgentPartInput,
+  type FilePartInput,
+  type TextPartInput,
+} from "@opencode-ai/sdk/v2/client"
 import { OpenCode, type OpenCodeClient } from "@opencode-ai/client/promise"
 import type { ServerConnection } from "@/context/server"
 import { decode64 } from "@/utils/base64"
@@ -16,6 +21,10 @@ export type SessionDiscussInput = {
   rounds: number
   model: { id: string; providerID: string; variant?: string }
   finalModel: { id: string; providerID: string; variant?: string }
+  // V1 consumes the same fully resolved parts as a normal prompt so files,
+  // images, and agent mentions retain their native decoding behavior. The V2
+  // adapter intentionally omits this compatibility-only field.
+  legacyParts?: (TextPartInput | FilePartInput | AgentPartInput)[]
 }
 
 export function authTokenFromCredentials(input: { username?: string; password: string }) {
@@ -83,7 +92,14 @@ export function createApiForServer(input: {
   // The generated V2 SDK now owns this endpoint. Keep the adapter only for the app's legacy-compatible API shape;
   // request encoding, status handling, authentication, and cancellation remain centralized in the SDK.
   const discuss = async (value: SessionDiscussInput) => {
-    await generated.v2.session.discuss(value)
+    await generated.v2.session.discuss({
+      sessionID: value.sessionID,
+      id: value.id,
+      prompt: value.prompt,
+      rounds: value.rounds,
+      model: value.model,
+      finalModel: value.finalModel,
+    })
   }
 
   return {

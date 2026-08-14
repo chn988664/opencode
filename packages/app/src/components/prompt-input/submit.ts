@@ -226,12 +226,12 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
           providerID: input.draft.model.providerID,
           variant: input.draft.variant,
         },
+        legacyParts: requestParts,
       })
-      // The V2 discussion handler returns after the final parent execution is durable, but its terminal SSE event
-      // can arrive before the projected message list is committed in the renderer. Reload the authoritative V2
-      // session once the mutation completes so a successful discussion cannot remain hidden behind its optimistic
-      // user message. This branch is V2-only because Discuss is rejected before submission on V1 servers.
-      await input.sync.session.sync(input.draft.sessionID, { force: true })
+      // V1 publishes every participant and final-synthesis part through the
+      // established message event stream. V2 still needs its authoritative
+      // projection refresh because its durable event ordering differs.
+      if ((await input.protocol) === "v2") await input.sync.session.sync(input.draft.sessionID, { force: true })
       setIdle()
       return true
     }
@@ -419,14 +419,6 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       showToast({
         title: language.t("prompt.toast.modelAgentRequired.title"),
         description: language.t("prompt.toast.modelAgentRequired.description"),
-      })
-      return
-    }
-
-    if (currentAgent.name === "discuss" && (await serverSDK().protocol) === "v1") {
-      showToast({
-        title: language.t("prompt.toast.promptSendFailed.title"),
-        description: "Discuss mode requires a v2 server",
       })
       return
     }

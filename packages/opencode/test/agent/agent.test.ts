@@ -50,6 +50,7 @@ it.instance("returns default native agents when no config", () =>
     const names = agents.map((a) => a.name)
     expect(names).toContain("build")
     expect(names).toContain("plan")
+    expect(names).toContain("discuss")
     expect(names).toContain("general")
     expect(names).toContain("explore")
     expect(names).toContain("compaction")
@@ -66,6 +67,21 @@ it.instance("build agent has correct default properties", () =>
     expect(build?.native).toBe(true)
     expect(evalPerm(build, "edit")).toBe("allow")
     expect(evalPerm(build, "bash")).toBe("allow")
+  }),
+)
+
+it.instance("discuss agent preserves the complete build capability ruleset", () =>
+  Effect.gen(function* () {
+    const build = yield* load((svc) => svc.get("build"))
+    const discuss = yield* load((svc) => svc.get("discuss"))
+
+    expect(discuss).toBeDefined()
+    expect(discuss?.mode).toBe("primary")
+    expect(discuss?.native).toBe(true)
+    expect(discuss?.permission).toEqual(build?.permission)
+    for (const permission of ["read", "edit", "write", "bash", "skill", "task", "question", "custom_mcp_tool"]) {
+      expect(evalPerm(discuss, permission)).toBe(evalPerm(build, permission))
+    }
   }),
 )
 
@@ -749,6 +765,7 @@ it.instance(
       agent: {
         build: { disable: true },
         plan: { disable: true },
+        discuss: { disable: true },
       },
     },
   },

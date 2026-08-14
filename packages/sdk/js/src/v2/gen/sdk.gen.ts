@@ -189,7 +189,9 @@ import type {
   SessionDeleteResponses,
   SessionDiffErrors,
   SessionDiffResponses,
+  SessionDiscussErrors,
   SessionDiscussionRounds,
+  SessionDiscussResponses,
   SessionForkErrors,
   SessionForkResponses,
   SessionGetErrors,
@@ -4140,6 +4142,61 @@ export class Session2 extends HeyApiClient {
     )
     return (options?.client ?? this.client).post<SessionPromptAsyncResponses, SessionPromptAsyncErrors, ThrowOnError>({
       url: "/session/{sessionID}/prompt_async",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Run fixed-round discussion
+   *
+   * Run two alternating native V1 model participants for a fixed number of rounds, then run a native final synthesis turn.
+   */
+  public discuss<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      directory?: string
+      workspace?: string
+      messageID?: string
+      rounds?: number
+      model?: {
+        providerID: string
+        modelID: string
+        variant?: string
+      }
+      finalModel?: {
+        providerID: string
+        modelID: string
+        variant?: string
+      }
+      parts?: Array<TextPartInput | FilePartInput | AgentPartInput | SubtaskPartInput>
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "body", key: "messageID" },
+            { in: "body", key: "rounds" },
+            { in: "body", key: "model" },
+            { in: "body", key: "finalModel" },
+            { in: "body", key: "parts" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<SessionDiscussResponses, SessionDiscussErrors, ThrowOnError>({
+      url: "/session/{sessionID}/discuss",
       ...options,
       ...params,
       headers: {

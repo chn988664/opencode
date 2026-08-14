@@ -66,11 +66,10 @@ const APP_IDS: Record<string, string> = {
 // official scheme for the other channels preserves their existing behavior.
 const PROTOCOL_SCHEME = CHANNEL === "compare" ? "opencompare" : "opencode"
 const TEST_ONBOARDING = process.env.OPENCODE_TEST_ONBOARDING === "1"
-// Finder-launched packaged builds do not inherit a shell-only sidecar flag. The
-// compare app must therefore select V2 from its compile-time channel so Discuss
-// and the native V2 session APIs are available by default. Official channels
-// retain their existing V1 default unless explicitly opted into V2.
-const SIDECAR_VERSION = CHANNEL === "compare" || process.env.OPENCODE_SIDECAR_V2 === "1" ? "v2" : "v1"
+// Compare implements Discuss on the established V1 server and must never be
+// redirected to the experimental V2 sidecar by a machine-wide environment
+// variable. Other channels retain the upstream opt-in for explicit V2 work.
+const SIDECAR_VERSION = CHANNEL !== "compare" && process.env.OPENCODE_SIDECAR_V2 === "1" ? "v2" : "v1"
 const jsCallStackFeature = "DocumentPolicyIncludeJSCallStacksInCrashReports"
 
 let logger: ReturnType<typeof initLogging>
