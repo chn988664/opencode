@@ -58,9 +58,11 @@ const getBase = (appId: string): Configuration => ({
   },
   files: ["out/**/*", "resources/**/*", "!resources/opencode-cli*"],
   extraResources: [
-    ...(channel === "dev"
+    ...(channel === "dev" || channel === "compare"
       ? [
           {
+            // V2 starts this executable from process.resourcesPath, so it must
+            // remain a real file outside app.asar in every packaged V2 build.
             from: "resources/",
             to: "",
             filter: ["opencode-cli*"],

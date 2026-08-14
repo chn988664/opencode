@@ -106,6 +106,9 @@ export const loadMcpQuery = (
     queryKey: [scope, directory, "mcp"] as const,
     queryFn: async () => {
       if ((await protocol) === "v1" && legacy) return (await legacy.mcp.status()).data ?? {}
+      // The current V2 server does not publish the legacy MCP catalog routes. Returning an empty catalog keeps
+      // directory bootstrap deterministic without issuing requests that can only end in a 404; V1 remains intact.
+      if ((await protocol) === "v2") return {}
       return api
         .list({ location: { directory } })
         .then((result) => Object.fromEntries(result.data.map((server) => [server.name, server.status])))
@@ -135,6 +138,9 @@ export const loadMcpResourcesQuery = (
           ]),
         )
       }
+      // Match loadMcpQuery: MCP resource discovery is optional for the current V2 server and must not block the
+      // session composer or its Plan/Build/Discuss mode controls during bootstrap.
+      if ((await protocol) === "v2") return {}
       return api.resource
         .catalog({ location: { directory } })
         .then((result) =>
@@ -185,7 +191,7 @@ function makeQueryOptionsApi(
 ) {
   return {
     globalConfig: () => loadGlobalConfigQuery(scope, serverSDK(), protocol),
-    projects: () => loadProjectsQuery(scope, serverAPI.project),
+    projects: () => loadProjectsQuery(scope, serverAPI.project, protocol),
     providers: (directory: PathKey | null) =>
       loadProvidersQuery(scope, directory, serverAPI, directory ? sdkFor(directory) : serverSDK(), protocol),
     path: (directory: PathKey | null) =>

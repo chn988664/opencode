@@ -41,6 +41,25 @@ describe("normalizeAgentList", () => {
       },
     ])
   })
+
+  test("adapts the current server request body when settings is absent", () => {
+    const result = normalizeAgentList([
+      {
+        id: "discuss",
+        mode: "primary",
+        hidden: false,
+        request: { headers: {}, body: { temperature: 0.4, topP: 0.8 } },
+        permissions: [],
+      },
+    ] as unknown as AgentListOutput["data"])
+
+    expect(result[0]).toMatchObject({
+      name: "discuss",
+      temperature: 0.4,
+      topP: 0.8,
+      options: { temperature: 0.4, topP: 0.8 },
+    })
+  })
 })
 
 describe("normalizePermissionRequest", () => {

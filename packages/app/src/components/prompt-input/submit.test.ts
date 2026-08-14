@@ -4,6 +4,7 @@ import type { Prompt, PromptStore } from "@/context/prompt"
 import type { ModelSelection } from "@/context/local"
 
 let createPromptSubmit: typeof import("./submit").createPromptSubmit
+let sendFollowupDraft: typeof import("./submit").sendFollowupDraft
 
 const createdClients: string[] = []
 const createdSessions: string[] = []
@@ -135,10 +136,12 @@ beforeAll(async () => {
   mock.module("@opencode-ai/ui/toast", () => ({
     Toast: { Region: () => null },
     showToast: () => 0,
+    toaster: { dismiss: () => undefined },
   }))
 
   mock.module("@opencode-ai/core/util/encode", () => ({
     base64Encode: (value: string) => value,
+    base64Decode: (value: string) => value,
   }))
 
   mock.module("@/context/local", () => ({
@@ -169,6 +172,12 @@ beforeAll(async () => {
 
   mock.module("@/context/server", () => ({
     useServer: () => ({ key: "server-key" }),
+    ServerConnection: {
+      key: (value: string) => value,
+      local: () => true,
+      Key: { make: (value: string) => value },
+    },
+    RECENTLY_CLOSED_DISPLAY_LIMIT: 5,
   }))
 
   mock.module("@/context/tabs", () => ({
@@ -260,6 +269,14 @@ beforeAll(async () => {
         ]
       },
     }),
+    createServerSyncContext: () => undefined,
+    ServerSyncProvider: (props: { children?: unknown }) => props.children,
+  }))
+
+  mock.module("@/context/server-sdk", () => ({
+    useServerSDK: () => () => ({ protocol: Promise.resolve("v1") }),
+    createServerSdkContext: () => undefined,
+    ServerSDKProvider: (props: { children?: unknown }) => props.children,
   }))
 
   mock.module("@/context/platform", () => ({
@@ -276,6 +293,7 @@ beforeAll(async () => {
 
   const mod = await import("./submit")
   createPromptSubmit = mod.createPromptSubmit
+  sendFollowupDraft = mod.sendFollowupDraft
 })
 
 beforeEach(() => {
@@ -305,6 +323,43 @@ beforeEach(() => {
 })
 
 describe("prompt submit worktree selection", () => {
+  test("refreshes the authoritative session after a v2 discussion completes", async () => {
+    const calls: string[] = []
+    const result = await sendFollowupDraft({
+      api: {
+        discuss: async () => {
+          calls.push("discuss")
+        },
+      } as never,
+      serverSync: { session: { set: () => undefined } } as never,
+      sync: {
+        session: {
+          optimistic: { add: () => undefined, remove: () => undefined },
+          sync: async (sessionID: string, options: { force?: boolean } | undefined) => {
+            calls.push(`sync:${sessionID}:${options?.force === true}`)
+          },
+        },
+      } as never,
+      draft: {
+        sessionID: "session-1",
+        sessionDirectory: "/repo/main",
+        prompt: [{ type: "text", content: "Discuss test", start: 0, end: 12 }],
+        context: [],
+        agent: "discuss",
+        sessionAgent: "discuss",
+        model: { providerID: "provider", modelID: "final-model" },
+        discussion: {
+          rounds: 1,
+          model: { providerID: "provider", modelID: "discussion-model" },
+        },
+      },
+      protocol: Promise.resolve("v2"),
+    })
+
+    expect(result).toBe(true)
+    expect(calls).toEqual(["discuss", "sync:session-1:true"])
+  })
+
   test("reads the latest worktree accessor value per submit", async () => {
     const submit = createPromptSubmit({
       prompt,

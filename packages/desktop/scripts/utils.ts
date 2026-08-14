@@ -1,9 +1,6 @@
 import { $ } from "bun"
-import { chmod, copyFile, mkdtemp, rm } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { chmod, copyFile } from "node:fs/promises"
 import { join } from "node:path"
-
-const CLI_VERSION = "0.0.0-next-16350"
 
 export type Channel = "dev" | "beta" | "prod" | "compare"
 
@@ -69,29 +66,40 @@ export function getCurrentCli(target = RUST_TARGET ?? nativeTarget()) {
   return binaryConfig
 }
 
-export async function downloadCliToResources() {
+export async function buildCliToResources() {
   const cli = getCurrentCli()
-  const directory = await mkdtemp(join(tmpdir(), "opencode-cli-"))
-  const dest = windowsify("resources/opencode-cli")
-  try {
-    await $`bun install --no-save --cwd ${directory} ${`${cli.package}@${CLI_VERSION}`} ${`--os=${cli.os}`} ${`--cpu=${cli.cpu}`}`
-    await copyFile(
-      join(directory, "node_modules", cli.package, "bin", cli.os === "win32" ? "opencode2.exe" : "opencode2"),
-      dest,
-    )
-  } finally {
-    await rm(directory, { recursive: true, force: true })
+  const cliDirectory = join(import.meta.dir, "../../cli")
+  const target = RUST_TARGET ?? nativeTarget()
+
+  // Build from the workspace so the packaged sidecar always matches the
+  // current source. The published CLI package and its old `opencode2` binary
+  // name no longer match this repository's `lildax` CLI.
+  if (cli.rustTarget === target) {
+    if (cli.package.endsWith("-baseline")) {
+      await $`bun run script/build.ts --single --baseline --skip-install`.cwd(cliDirectory)
+    } else {
+      await $`bun run script/build.ts --single --skip-install`.cwd(cliDirectory)
+    }
+  } else {
+    // A cross-target desktop build needs the complete CLI target set because
+    // the CLI build script selects its output targets from the host process.
+    await $`bun run script/build.ts --skip-install`.cwd(cliDirectory)
   }
-  if (process.platform !== "win32") await chmod(dest, 0o755)
-  if (process.platform === "win32" && process.env.GITHUB_ACTIONS === "true") {
+
+  const targetName = `cli-${cli.os === "win32" ? "windows" : cli.os}-${cli.cpu}${cli.package.endsWith("-baseline") ? "-baseline" : ""}`
+  const binary = join(cliDirectory, "dist", targetName, "bin", cli.os === "win32" ? "lildax.exe" : "lildax")
+  const dest = windowsify("resources/opencode-cli", cli.os)
+  await copyFile(binary, dest)
+  if (cli.os !== "win32") await chmod(dest, 0o755)
+  if (cli.os === "win32" && process.platform === "win32" && process.env.GITHUB_ACTIONS === "true") {
     await $`pwsh -NoLogo -NoProfile -ExecutionPolicy Bypass -File ../../script/sign-windows.ps1 ${dest}`
   }
-  if (process.platform === "darwin") await $`codesign --force --sign - ${dest}`
+  if (cli.os === "darwin" && process.platform === "darwin") await $`codesign --force --sign - ${dest}`
 
-  console.log(`Copied ${cli.package} to ${dest}`)
+  console.log(`Copied local ${cli.rustTarget} CLI to ${dest}`)
 }
 
-export function windowsify(path: string) {
+export function windowsify(path: string, platform = process.platform) {
   if (path.endsWith(".exe")) return path
-  return `${path}${process.platform === "win32" ? ".exe" : ""}`
+  return `${path}${platform === "win32" ? ".exe" : ""}`
 }

@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process"
 import { existsSync } from "node:fs"
-import { chmod, copyFile, mkdir, rename, rm } from "node:fs/promises"
+import { chmod, copyFile, mkdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { promisify } from "node:util"
@@ -46,7 +46,11 @@ export async function startBackgroundCli(logger: Logger, shellStateHome?: string
 
   const daemonStateHome = found?.stateHome ?? isolatedStateHome ?? stateHome
   const url = await run(binary, ["service", "start"], logger, { stateHome: daemonStateHome })
-  const password = await run(binary, ["service", "get", "password"], logger, {
+  // The current V2 CLI exposes credential retrieval as `service password`
+  // without an argument. `service get password` was an older command shape
+  // and causes every packaged desktop startup to fail before the renderer can
+  // connect to the newly started server.
+  const password = await run(binary, ["service", "password"], logger, {
     redact: true,
     stateHome: daemonStateHome,
   })
@@ -65,7 +69,14 @@ export async function startBackgroundCli(logger: Logger, shellStateHome?: string
 async function installCli(source: string, version: string, logger: Logger) {
   const directory = join(app.getPath("userData"), "cli", version.replace(/[^a-zA-Z0-9._-]/g, "-"))
   const destination = join(directory, executableName())
-  if (existsSync(destination)) {
+  const metadata = destination + ".source"
+  const sourceStats = await stat(source)
+  const sourceFingerprint = `${sourceStats.size}:${sourceStats.mtimeMs}`
+  const stagedFingerprint = existsSync(metadata) ? await readFile(metadata, "utf8").catch(() => "") : ""
+  // Local builds intentionally report a stable `vlocal` version. Compare the
+  // bundled file fingerprint as well, otherwise a rebuilt app can reuse an
+  // older staged CLI with the same version and silently miss code fixes.
+  if (existsSync(destination) && stagedFingerprint === sourceFingerprint) {
     logger.log("v2 CLI staged executable reused", { path: destination, version })
     return destination
   }
@@ -76,6 +87,12 @@ async function installCli(source: string, version: string, logger: Logger) {
   if (process.platform !== "win32") await chmod(temp, 0o755)
   await rename(temp, destination).catch(async (error) => {
     await rm(temp, { force: true })
+    throw error
+  })
+  const tempMetadata = metadata + `.${process.pid}.tmp`
+  await writeFile(tempMetadata, sourceFingerprint)
+  await rename(tempMetadata, metadata).catch(async (error) => {
+    await rm(tempMetadata, { force: true })
     throw error
   })
   logger.log("v2 CLI executable staged", { source, path: destination, version })

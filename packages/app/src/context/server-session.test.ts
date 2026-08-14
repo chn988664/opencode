@@ -267,6 +267,45 @@ describe("server session", () => {
     expect(store.data.message.root.map((message) => message.id)).toEqual([user.id, assistant.id])
   })
 
+  test("refreshes V2 messages when execution finishes", async () => {
+    const user = { id: "msg_z_user", type: "user", text: "hello", time: { created: 1 } } as const
+    const assistant = {
+      id: "msg_a_assistant",
+      type: "assistant" as const,
+      agent: "discuss",
+      model: { id: "model", providerID: "provider" },
+      content: [{ type: "text" as const, text: "hi" }],
+      time: { created: 2, completed: 3 },
+    }
+    const requests: unknown[] = []
+    const messageApi = {
+      list: async (input: unknown) => {
+        requests.push(input)
+        return {
+          data: requests.length === 1 ? [user] : [assistant, user],
+          cursor: { previous: null, next: null },
+        }
+      },
+    } as unknown as MessageApi
+    const sessionApi = { get: async () => session("root") } as unknown as SessionApi
+    const store = createServerSession({} as OpencodeClient, sessionApi, messageApi, {
+      protocol: Promise.resolve("v2"),
+    })
+    store.remember(session("root"))
+    await store.sync("root")
+
+    store.applyV2({
+      id: "evt_done",
+      created: 4,
+      type: "session.execution.succeeded",
+      data: { sessionID: "root" },
+    } as OpenCodeEvent)
+    await store.sync("root", { force: true })
+
+    expect(requests).toHaveLength(2)
+    expect(store.data.message.root.map((message) => message.id)).toEqual([user.id, assistant.id])
+  })
+
   test("extends a current page to include the user for split assistant turns", async () => {
     const user = { id: "msg_1_user", type: "user", text: "hello", time: { created: 1 } } as const
     const assistant = (id: string, created: number) => ({

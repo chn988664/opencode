@@ -965,8 +965,15 @@ export function createServerSession(
       event.type === "session.execution.succeeded" ||
       event.type === "session.execution.failed" ||
       event.type === "session.execution.interrupted"
-    )
+    ) {
       setData("session_status", sessionID, { type: "idle" })
+      // Discuss persists its final synthetic prompt and assistant result through the
+      // serialized session runner. Those durable records can be committed without a
+      // matching live text event in the desktop renderer, so refresh the authoritative
+      // V2 projection when execution ends. This is limited to V2 events and leaves the
+      // existing V1 message/event path unchanged.
+      void sync(sessionID, { force: true }).catch(() => {})
+    }
     if (event.type === "session.retry.scheduled")
       setData("session_status", sessionID, {
         type: "retry",

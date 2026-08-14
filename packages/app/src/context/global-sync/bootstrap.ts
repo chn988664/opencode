@@ -124,11 +124,15 @@ type PermissionApi = ServerApi["permission"]
 type QuestionApi = ServerApi["question"]
 type VcsApi = ServerApi["vcs"]
 
-export const loadProjectsQuery = (scope: ServerScope, api: ProjectApi) =>
+export const loadProjectsQuery = (scope: ServerScope, api: ProjectApi, protocol?: Promise<ServerProtocol>) =>
   queryOptions({
     queryKey: [scope, "project"],
-    queryFn: () =>
-      retry(() =>
+    queryFn: async () => {
+      // The current V2 server intentionally exposes location-scoped session and catalog APIs, but not the legacy
+      // global project list. Treat that optional Home-only catalog as empty until its V2 replacement is available;
+      // the V1 path still uses the existing project endpoint unchanged.
+      if (protocol && (await protocol) !== "v1") return []
+      return retry(() =>
         api.list().then((projects) => {
           return projects
             .filter((p) => !!p?.id)
@@ -137,7 +141,8 @@ export const loadProjectsQuery = (scope: ServerScope, api: ProjectApi) =>
             .slice()
             .sort((a, b) => cmp(a.id, b.id))
         }),
-      ),
+      )
+    },
   })
 
 export async function bootstrapGlobal(input: {
@@ -160,7 +165,7 @@ export async function bootstrapGlobal(input: {
     () => input.queryClient.fetchQuery(loadPathQuery(input.scope, null, input.serverSDK, input.protocol)),
     () =>
       input.queryClient
-        .fetchQuery(loadProjectsQuery(input.scope, input.serverAPI.project))
+        .fetchQuery(loadProjectsQuery(input.scope, input.serverAPI.project, input.protocol))
         .then((data) => input.setGlobalStore("project", data)),
   ]
   await runAll(slow)
@@ -237,9 +242,12 @@ export const loadProvidersQuery = (
         const [providers, models, defaultModel] = await Promise.all([
           sdk.provider.list(location),
           sdk.model.list(location),
-          sdk.model.default(location),
+          // Older/current V2 servers may not expose the optional default-model
+          // route yet. Provider and model catalogs remain authoritative, so a
+          // missing default must not prevent the prompt from initializing.
+          sdk.model.default(location).catch(() => undefined),
         ])
-        return normalizeProviderList(providers.data, models.data, defaultModel.data)
+        return normalizeProviderList(providers.data, models.data, defaultModel?.data)
       }),
   })
 
@@ -412,9 +420,13 @@ export async function bootstrapDirectory(input: {
         ),
       !seededProject &&
         (() =>
-          retry(() => input.api.project.current({ location: { directory: input.directory } })).then((project) =>
-            input.setStore("project", project.id),
-          )),
+          (async () => {
+            // V2 currently has no project.current route. The location itself is sufficient for session and model
+            // loading, so do not turn this optional project metadata lookup into a directory bootstrap failure.
+            if (input.protocol && (await input.protocol) !== "v1") return
+            const project = await retry(() => input.api.project.current({ location: { directory: input.directory } }))
+            input.setStore("project", project.id)
+          })()),
       !seededPath &&
         (() =>
           input.queryClient

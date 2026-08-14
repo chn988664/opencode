@@ -17,8 +17,11 @@
     "build": "electron-vite build",
     "preview": "electron-vite preview",
     "package": "electron-builder --config electron-builder.config.ts",
+    "prepackage:mac": "bun run build",
     "package:mac": "electron-builder --mac --config electron-builder.config.ts",
+    "prepackage:win": "bun run build",
     "package:win": "electron-builder --win --config electron-builder.config.ts",
+    "prepackage:linux": "bun run build",
     "package:linux": "electron-builder --linux --config electron-builder.config.ts",
     "native:build": "bun install --cwd native"
   },

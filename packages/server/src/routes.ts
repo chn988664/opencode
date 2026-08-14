@@ -12,7 +12,7 @@ import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { LocationServiceMap } from "@opencode-ai/core/location-service-map"
 import { SessionExecutionLocal } from "@opencode-ai/core/session/execution/local"
 import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
-import { HttpRouter, HttpServer } from "effect/unstable/http"
+import { HttpMiddleware, HttpRouter, HttpServer } from "effect/unstable/http"
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import { Layer, Option } from "effect"
 import { Api } from "./api"
@@ -20,6 +20,7 @@ import { ServerAuth } from "./auth"
 import { handlers } from "./handlers"
 import { authorizationLayer } from "./middleware/authorization"
 import { schemaErrorLayer } from "./middleware/schema-error"
+import { isAllowedCorsOrigin } from "./cors"
 import { PtyEnvironment } from "./pty-environment"
 import { layer as locationLayer } from "./location"
 import { sessionLocationLayer } from "./middleware/session-location"
@@ -59,6 +60,21 @@ function makeRoutes<AuthError, AuthServices>(auth: Layer.Layer<ServerAuth.Config
     Layer.provide(locationLayer),
     Layer.provide(authorizationLayer),
     Layer.provide(schemaErrorLayer),
+    // The V2 CLI serves the desktop renderer from `oc://renderer`. Without a
+    // global CORS layer, the browser sends an OPTIONS preflight for the
+    // authenticated API requests and receives 404 before any V2 route runs.
+    // Keep the same origin policy as the newer server route stack so local
+    // desktop, localhost, and explicitly trusted OpenCode origins continue to
+    // work without allowing arbitrary origins.
+    Layer.provide(
+      HttpRouter.middleware(
+        HttpMiddleware.cors({
+          allowedOrigins: (origin) => isAllowedCorsOrigin(origin),
+          maxAge: 86_400,
+        }),
+        { global: true },
+      ),
+    ),
     Layer.provide(auth),
     Layer.provide(serviceLayer),
   )

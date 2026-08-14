@@ -63,6 +63,36 @@ describe("MCP queries", () => {
     expect(calls).toEqual([{ location: { directory: "/project" } }])
     expect(result).toEqual({ "docs:docs://guide": { server: "docs", name: "Guide", uri: "docs://guide" } })
   })
+
+  test("does not request MCP routes that are not exposed by the current v2 server", async () => {
+    let calls = 0
+    const api = {
+      list: async () => {
+        calls++
+        throw new Error("v2 MCP catalog is not available")
+      },
+      resource: {
+        catalog: async () => {
+          calls++
+          throw new Error("v2 MCP resources are not available")
+        },
+      },
+    } as unknown as McpApi
+
+    const queryClient = new QueryClient()
+    const [servers, resources] = await Promise.all([
+      queryClient.fetchQuery(
+        loadMcpQuery(ServerScope.local, "/project", api, undefined, Promise.resolve("v2")),
+      ),
+      queryClient.fetchQuery(
+        loadMcpResourcesQuery(ServerScope.local, "/project", api, undefined, Promise.resolve("v2")),
+      ),
+    ])
+
+    expect(servers).toEqual({})
+    expect(resources).toEqual({})
+    expect(calls).toBe(0)
+  })
 })
 
 describe("active session query", () => {

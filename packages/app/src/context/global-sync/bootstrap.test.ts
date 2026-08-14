@@ -267,6 +267,24 @@ describe("query keys", () => {
     expect(result.connected).toEqual(["openai"])
   })
 
+  test("loads the provider and model catalog when the optional default route is unavailable", async () => {
+    const api = {
+      provider: {
+        list: async () => ({ location: {}, data: [{ id: "openai", name: "OpenAI", package: "@ai-sdk/openai" }] }),
+      },
+      model: {
+        list: async () => ({ location: {}, data: [] }),
+        default: async () => {
+          throw new Error("not implemented")
+        },
+      },
+    } as unknown as CatalogApi
+
+    const result = await new QueryClient().fetchQuery(loadProvidersQuery(ServerScope.local, "/repo", api))
+
+    expect(result.connected).toEqual(["openai"])
+  })
+
   test("loads agents from the current location-scoped endpoint", async () => {
     const calls: unknown[] = []
     const api = {
@@ -311,6 +329,21 @@ describe("query keys", () => {
     const result = await new QueryClient().fetchQuery(loadProjectsQuery(ServerScope.local, api))
 
     expect(result.map((project) => project.id)).toEqual(["a", "b"])
+  })
+
+  test("does not request the legacy project list for a v2 server", async () => {
+    let called = false
+    const api = {
+      list: async () => {
+        called = true
+        throw new Error("v2 project list is not available")
+      },
+    } as unknown as ProjectApi
+
+    const result = await new QueryClient().fetchQuery(loadProjectsQuery(ServerScope.local, api, Promise.resolve("v2")))
+
+    expect(result).toEqual([])
+    expect(called).toBe(false)
   })
 
   test("loads references from the current location-scoped endpoint", async () => {

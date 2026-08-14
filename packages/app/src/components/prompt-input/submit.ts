@@ -22,6 +22,7 @@ import { formatServerError } from "@/utils/server-errors"
 import { ScopedKey } from "@/utils/server-scope"
 import { createPromptSubmissionState } from "./submission-state"
 import { normalizeSessionInfo } from "@/utils/session"
+import type { ServerProtocol } from "@/utils/server-protocol"
 import { Event } from "@opencode-ai/schema/event"
 import { blobDataUrl } from "@/utils/draft-store"
 
@@ -38,6 +39,7 @@ export type FollowupDraft = {
   prompt: Prompt
   context: (ContextItem & { key: string })[]
   agent: string
+  sessionAgent?: string
   model: { providerID: string; modelID: string }
   variant?: string
   discussion?: {
@@ -52,6 +54,7 @@ type FollowupSendInput = {
   serverSync: ServerSync
   sync: DirectorySync
   draft: FollowupDraft
+  protocol: Promise<ServerProtocol>
   messageID?: string
   optimisticBusy?: boolean
   before?: () => Promise<boolean> | boolean
@@ -80,6 +83,15 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
     return true
   }
 
+  const switchAgent = async () => {
+    // V1 adapts the selected agent directly into promptAsync. V2 prompt
+    // admission intentionally has no agent field, so an existing session must
+    // be switched through the V2 session API before its next provider turn.
+    if (input.draft.discussion || (await input.protocol) === "v1") return
+    if (input.draft.sessionAgent === input.draft.agent) return
+    await input.api.switchAgent({ sessionID: input.draft.sessionID, agent: input.draft.agent })
+  }
+
   const [head, ...tail] = text.split(" ")
   const cmd = head?.startsWith("/") ? head.slice(1) : undefined
   if (cmd && input.sync.data.command.find((item) => item.name === cmd)) {
@@ -90,6 +102,7 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
         return false
       }
 
+      await switchAgent()
       const messageID = Identifier.ascending("message")
       await input.api.command({
         sessionID: input.draft.sessionID,
@@ -171,6 +184,8 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
       return false
     }
 
+    await switchAgent()
+
     if (input.draft.discussion) {
       await input.api.discuss({
         sessionID: input.draft.sessionID,
@@ -212,6 +227,11 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
           variant: input.draft.variant,
         },
       })
+      // The V2 discussion handler returns after the final parent execution is durable, but its terminal SSE event
+      // can arrive before the projected message list is committed in the renderer. Reload the authoritative V2
+      // session once the mutation completes so a successful discussion cannot remain hidden behind its optimistic
+      // user message. This branch is V2-only because Discuss is rejected before submission on V1 servers.
+      await input.sync.session.sync(input.draft.sessionID, { force: true })
       setIdle()
       return true
     }
@@ -260,7 +280,7 @@ export async function sendFollowupDraft(input: FollowupSendInput) {
 
 type PromptSubmitInput = {
   prompt: ReturnType<typeof usePrompt>
-  info: Accessor<{ id: string } | undefined>
+  info: Accessor<{ id: string; agent?: string } | undefined>
   imageAttachments: Accessor<ImageAttachmentPart[]>
   commentCount: Accessor<number>
   autoAccept: Accessor<boolean>
@@ -526,6 +546,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       prompt: currentPrompt,
       context,
       agent,
+      sessionAgent: session.agent,
       model,
       variant,
       discussion:
@@ -703,6 +724,7 @@ export function createPromptSubmit(input: PromptSubmitInput) {
       sync: sync(),
       serverSync: serverSync(),
       draft,
+      protocol: serverSDK().protocol,
       messageID,
       optimisticBusy: sessionDirectory === projectDirectory,
       before: waitForWorktree,
